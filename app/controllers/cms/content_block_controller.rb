@@ -93,7 +93,7 @@ module Cms
       else
         after_update_on_failure
       end
-    rescue ActiveRecord::StaleObjectError => @exception
+    rescue ActiveRecord::StaleObjectError
       after_update_on_edit_conflict
     rescue Exception => @exception
       raise @exception if @exception.is_a?(Cms::Errors::AccessDenied)

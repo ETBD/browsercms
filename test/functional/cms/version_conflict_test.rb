@@ -119,4 +119,40 @@ module Cms
                     message: "the edit form must post back the row's real lock_version"
     end
   end
+
+  # Content blocks reach the conflict screen through ContentBlockController, which has its own rescue.
+  class BlockVersionConflictTest < ActionController::TestCase
+    tests Cms::HtmlBlocksController
+    include Cms::ControllerTestHelper
+
+    def setup
+      given_a_site_exists
+      login_as_cms_admin
+      @admin = Cms::User.find_by_login('cmsadmin')
+      @block = create(:html_block, name: "Contested Block", content: "v1")
+    end
+
+    def update_with_stale_lock_version
+      get :edit, params: {id: @block.id}
+      stale = assigns(:block).lock_version
+
+      Cms::User.current = @admin
+      other = Cms::HtmlBlock.find(@block.id).as_of_draft_version
+      other.content = "Their Edit"
+      other.lock_version = other.lock_version
+      other.save!
+      Cms::HtmlBlock.where(id: @block.id).update_all(updated_by_id: @admin.id)
+
+      put :update, params: {id: @block.id, html_block: {content: "My Edit", lock_version: stale}}
+    end
+
+    test "the block conflict screen shows the conflict box and not the generic error box" do
+      update_with_stale_lock_version
+
+      assert_response :success
+      assert_select "#version-conflict", 1
+      assert_select "#errorExplanation", false,
+                    "a stale save is a conflict, not an error: only the Version Conflict box should show"
+    end
+  end
 end
