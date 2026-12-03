@@ -1,16 +1,7 @@
 #!/usr/bin/env ruby
 #
-# Which locked gems declare a Rails-component requirement that excludes the
-# target Rails version?
-#
-# Answers the *resolution* half of the gem-compatibility question offline: no
-# resolver, no network, no bundle install. Every gem records its dependency
-# constraints in Gemfile.lock, so the set of gems that cannot coexist with a
-# given Rails version is already sitting on disk.
-#
-# It is blind to the other half -- a gem that resolves cleanly and then raises
-# at runtime because it calls something that no longer exists. That is what the
-# boot smoke test is for. See docs/rails-upgrade/phase-1-implementation-plan.md.
+# Which locked gems declare a Rails-component requirement that excludes the target Rails version?
+# Reads Gemfile.lock offline. It can't see gems that resolve but break at runtime.
 #
 #   ruby script/rails_blockers.rb                    # target 5.0.0
 #   TARGET=5.1.0 ruby script/rails_blockers.rb       # next hop
@@ -28,9 +19,7 @@ COMPONENTS = %w[
   rails railties activesupport actionpack activerecord activemodel actionview
 ].freeze
 
-# Rails' own gems pin each other exactly (activesupport (= 4.2.11.3)), so they
-# always "block" and never carry information. Skip them as subjects; still read
-# them as dependencies of anything else.
+# Rails' own gems pin each other exactly, so they always "block". Skip them as subjects only.
 CORE = (COMPONENTS + %w[actionmailer activejob actioncable activestorage]).freeze
 
 abort "#{LOCKFILE} not found (run from the repository root)" unless File.exist?(LOCKFILE)

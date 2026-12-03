@@ -8,9 +8,6 @@ describe NameInput do
     NameInput.new(form_builder, attribute_name, attribute_name, :string)
   end
 
-  # These were skipped for years against Cms::Form, which stopped being addressable in
-  # b2e3df44 and has since been removed entirely. Dummy::Product is addressable and has
-  # a slug, which is what the input actually needs, so they run again.
   describe 'should_autogenerate_slug?' do
     it 'should generate slug when object is new' do
       input = name_input(:name, Dummy::Product.new)

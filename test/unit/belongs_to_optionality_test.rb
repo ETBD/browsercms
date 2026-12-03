@@ -1,86 +1,12 @@
 require 'test_helper'
 
-# Phase 3, stage B -- the audit test for the belongs_to declarations.
-#
-# WHAT `belongs_to_required_by_default` ACTUALLY DOES
-#
-# The flag is read inside ActiveRecord::Associations::Builder::BelongsTo.define_validations
-# (activerecord-5.0.7.2/lib/active_record/associations/builder/belongs_to.rb:122), and its
-# entire effect is one line:
-#
-#     model.validates_presence_of reflection.name, message: :required
-#
-# That runs when `belongs_to` is *called* -- at class-definition time. Two consequences,
-# both of which rule out the "force the flag on around a model sweep" design this stage
-# was originally scoped with:
-#
-#   1. Flipping the flag in a setup block cannot retroactively add validations to
-#      associations that are already defined. It would be a no-op even on 5.0.
-#   2. The accessor does not exist on 4.2 at all -- it arrives at activerecord-5.0.7.2
-#      core.rb:117 -- so touching it raises NoMethodError on the bundle in production.
-#
-# WHY THE DECLARATION IS `required: false`, NOT `optional: true`
-#
-# `:optional` is not in 4.2's valid_options. 4.2 raises, at class-definition time, from
-# Builder::Association#validate_options:
-#
-#     ArgumentError: Unknown key: :optional. Valid keys are: :class_name, :anonymous_class,
-#     :foreign_key, :validate, :autosave, :dependent, :primary_key, :inverse_of, :required,
-#     :foreign_type, :polymorphic, :touch, :counter_cache
-#
-# which takes the whole engine down on the default bundle. `:required` is valid on both,
-# and 5.0 normalises it (belongs_to.rb:123): `options[:optional] = !options.delete(:required)`.
-# Measured on both bundles:
-#
-#     4.2   belongs_to :x, required: false  ->  options={:required=>false}, no validator
-#     5.0   belongs_to :x, required: false  ->  options={:optional=>true},  no validator
-#
-# So `required: false` is the only spelling that parses on both, means "nil is allowed"
-# on 5.0, and is a provable no-op on 4.2.
-#
-# THE INVARIANT THIS TEST ENFORCES
-#
-# Nothing in either bundle turns the flag on (there is no `load_defaults` in this repo;
-# the flag is the host application's to set), so the audit cannot be checked by observing
-# a behaviour change. What it can be checked against is the claim each site is making:
-#
-#   :required -- the model already rejects nil here through its own presence validation.
-#                Required-by-default would be redundant, so the declaration is left bare
-#                and a host app on `load_defaults 5.0` gets behaviour matching the
-#                model's stated intent.
-#
-#   :optional -- nothing rejects nil here today, on either bundle. `required: false` pins
-#                that, so a host app on `load_defaults 5.0` keeps it.
-#
-# Both halves are assertions about the loaded class, so both run on both bundles. The
-# test is what makes the audit falsifiable: adding a belongs_to without a verdict fails
-# `test_every_belongs_to_is_audited`, and contradicting a verdict fails one of the other
-# two.
-#
-# ---------------------------------------------------------------------------------
-# THIS IS THE PERMANENT VERSION. Phase 4, stage D adopted the file as written rather
-# than replacing it, and closed the two gaps Phase 3 left: the dynamic declaration in
-# dynamic_attributes.rb had no assertion, and there was no count to check against.
-#
-# ⚠️ On the flag this file's header discusses: Phase 4 criterion 3 originally asked for
-# `config.active_record.belongs_to_required_by_default = true` in the test environment,
-# on the reasoning that without it criterion 4 "is meaningless". The analysis above is
-# why that was struck rather than implemented -- the flag is read at class-definition
-# time, so setting it in a setup block is a no-op even on 5.0, and the accessor does not
-# exist on 4.2 at all. Setting it in test/dummy's environment would work on 5.0 but
-# needs a version guard under test/, which criterion 11 forbids.
-#
-# What replaced it is the property this file already had: the audit is FALSIFIABLE.
-# Adding a belongs_to with no verdict fails a test; contradicting a verdict fails a
-# test; the count moving fails a test. Do not reintroduce the flag -- see D1 in
-# docs/rails-upgrade/phase-4-implementation-plan.md.
-# ---------------------------------------------------------------------------------
+# Audit of every belongs_to. :required = left bare, backed by a presence validation. :optional =
+# declares required: false (not optional: true, which 4.2 rejects). Adding or contradicting a verdict
+# fails a test. Don't set belongs_to_required_by_default here: it's read at class-definition time,
+# and the accessor doesn't exist on 4.2.
 class BelongsToOptionalityTest < ActiveSupport::TestCase
 
-  # Verdict per site. :required means "left bare, backed by an existing presence
-  # validation"; :optional means "carries required: false".
-  #
-  # Keys are "Class#association". The evidence for each is in the comment.
+  # Keys are "Class#association"; the evidence for each verdict is in its trailing comment.
   AUDIT = {
     # --- backed by an existing presence validation: leave bare -----------------
     'Cms::Category#category_type'   => :required,  # category.rb:12   validates_presence_of :category_type_id
@@ -111,13 +37,10 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
     'Cms::GroupPermission#permission' => :optional,
   }.freeze
 
-  # The five behavior-injected declarations. These are not on one class -- they are
-  # applied to every model that uses the behavior, in this engine and in every
-  # downstream project, which is why they carry the blast radius. Verified here against
-  # one consumer each; the enumeration test below also checks them everywhere they land.
+  # Behavior-injected: applied to every model using the behavior, here and downstream.
   BEHAVIOR_AUDIT = {
-    'created_by'  => :optional,  # userstamping.rb:16 -- nil for anything created outside a
-    'updated_by'  => :optional,  # userstamping.rb:17    request: seeds, rake tasks, migrations
+    'created_by'  => :optional,  # userstamping.rb:17 -- nil for anything created outside a
+    'updated_by'  => :optional,  # userstamping.rb:18    request: seeds, rake tasks, migrations
     'category'    => :optional,  # categorizing.rb:16 -- categorising is opt-in per instance
   }.freeze
 
@@ -134,8 +57,7 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
     reflection.options[:optional] == true || reflection.options[:required] == false
   end
 
-  # Required-by-default validates the *loaded object*, not the foreign key. A model that
-  # validates the FK instead is making the same claim by a different route, so both count.
+  # A presence validation on the association or on its foreign key both count.
   def rejects_nil?(klass, name)
     [name, :"#{name}_id"].any? do |attribute|
       klass.validators_on(attribute).any? { |v| v.kind == :presence }
@@ -201,9 +123,6 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
            offenders.map { |klass, r| "#{klass.name}##{r.name}" }.join(', ')
   end
 
-  # The behavior declarations are the ones a reviewer needs to look at properly: they
-  # apply to every model using the behavior, here and downstream. Check them where they
-  # actually land rather than only on the behavior module.
   test "userstamping and categorizing inject required: false everywhere they apply" do
     consumers = [Cms::Page, Cms::HtmlBlock, Cms::Section]
     offenders = consumers.flat_map { |klass|
@@ -215,29 +134,14 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
     assert offenders.empty?, "behavior-injected belongs_to missing required: false: #{offenders.join(', ')}"
   end
 
-  # versioning.rb:115 and dynamic_attributes.rb:168 declare belongs_to dynamically, so
-  # `grep -rn "required: false" app/ lib/` finds them in a shape no criterion expects.
-  # Assert them through the reflection instead, which is the only place they are visible.
   test "the versioning behavior's version-to-parent association declares required: false" do
     reflection = Cms::HtmlBlock::Version.reflect_on_association(:html_block)
     assert reflection, "Cms::HtmlBlock::Version should belong_to :html_block"
     assert optional_declared?(reflection),
-           "versioning.rb:115 must pass required: false into version_class.belongs_to"
+           "versioning.rb must pass required: false into version_class.belongs_to"
   end
 
-  # dynamic_attributes.rb:171 is the second dynamic declaration, and the one with the
-  # wider blast radius of the two.
-  #
-  # `has_dynamic_attributes` is called from Cms::Portlet.inherited (portlet.rb:37), so
-  # it runs again for every portlet subclass -- and each run does
-  # `attribute_class.class_eval { belongs_to base_class, ... }` against the SAME
-  # CmsPortletAttribute class. So CmsPortletAttribute accumulates one belongs_to per
-  # portlet type: four here, and one more for every portlet a downstream project
-  # defines. A missing `required: false` would not fail on one model; it would fail on
-  # whichever portlet the consuming app happened to write.
-  #
-  # Asserted over the reflections rather than by name, because the names are derived
-  # from subclass names that do not exist in this repo.
+  # has_dynamic_attributes runs per portlet subclass, so CmsPortletAttribute gets one belongs_to per portlet type.
   test "the dynamic-attributes behavior injects required: false for every portlet type" do
     reflections = CmsPortletAttribute.reflect_on_all_associations(:belongs_to)
 
@@ -247,35 +151,23 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
 
     offenders = reflections.reject { |r| optional_declared?(r) }
     assert offenders.empty?,
-           "dynamic_attributes.rb:171 must pass required: false into the injected " +
+           "dynamic_attributes.rb must pass required: false into the injected " +
            "belongs_to. Without it, a host app on load_defaults 5.0 cannot save a " +
            "portlet attribute before its portlet: " + offenders.map(&:name).join(', ')
   end
 
-  # The count, as a tripwire rather than as the enumeration itself.
-  #
-  # The sweeps above enumerate by reflection, which is deliberate -- it catches a
-  # belongs_to added tomorrow, which a hardcoded list of 27 could not. But Phase 4's
-  # criterion 4 asks that "the count in the test matches", and a reviewer checking
-  # one number is a cheap and useful thing to preserve. This is that number.
-  #
-  # It was 29 until the Forms subsystem was removed, which took Cms::FormEntry#form and
-  # Cms::FormField#form out of AUDIT along with their classes.
-  #
-  # If it fails, a declaration was added or removed. Update AUDIT/BEHAVIOR_AUDIT with a
-  # verdict for it first, then update this number -- not the other way round.
+  # Tripwire. If it fails, give the new declaration a verdict in AUDIT first, then update the number.
   test "the audit still covers 27 belongs_to declarations" do
     literal = AUDIT.size                 # one entry per declaration on a named class
     injected = BEHAVIOR_AUDIT.size       # userstamping x2, categorizing x1
-    dynamic = 2                          # versioning.rb:115, dynamic_attributes.rb:171
+    dynamic = 2                          # versioning, dynamic_attributes
 
     assert_equal 27, literal + injected + dynamic,
                  "expected 27 audited belongs_to declarations, got " +
                  "#{literal} literal + #{injected} behavior-injected + #{dynamic} dynamic"
   end
 
-  # `required: false` must remain a no-op on 4.2 and must mean optional on 5.0. If this
-  # ever stops holding, every verdict above is wrong at once.
+  # If this stops holding, every verdict above is wrong at once.
   test "required: false adds no presence validation on either bundle" do
     probe = Class.new(ActiveRecord::Base) do
       self.table_name = 'cms_categories'

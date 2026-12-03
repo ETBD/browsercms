@@ -1,40 +1,5 @@
 require 'test_helper'
 
-# Phase 4, stage I -- work item 4.7, final bullet ("Tier C fixes with a behavioural
-# choice"). Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# `move_to_position` is the sitemap's drag-and-drop endpoint and had **zero** coverage:
-# no unit test, no functional test, no feature. It is also where Phase 3 left the only
-# `TODO(Phase 4)` marker in the repository, against the dedupe in
-# `nodes_to_update_on_success`.
-#
-# THE DEDUPE, AND WHY IT IS FIXED HERE RATHER THAN CHARACTERIZED
-#
-# The method returns the siblings the front end must reposition. Before this stage:
-#
-#     (previous_parent.children.not_of_type(HIDDEN) +
-#      target_parent.children.not_of_type(HIDDEN).distinct).map { ... }
-#
-# `.distinct` binds to the *second relation only*, so it became `SELECT DISTINCT`
-# within one query -- where the rows were already distinct -- and did nothing about
-# duplicates *between* the two halves. Those are the only duplicates this method can
-# produce, and it produces them on **every move within a single folder**, because the
-# two queries are then the same query.
-#
-# Phase 3 spotted it and declined to act mid-rename. Worth being precise about what
-# Phase 3 did and did not do: `Relation#uniq` on 4.2 is an **alias for `distinct`**,
-# not `Array#uniq`, and `.children` returns a Relation -- so the `uniq` -> `.distinct`
-# rename bound exactly the same way and changed nothing. **The defect is older than the
-# upgrade and is not a Phase 3 regression.**
-#
-# Phase 4 fixes rather than characterizes it (D8) because the consumer was read first.
-# `Sitemap.prototype.updateValuesOnSuccess` (app/assets/javascripts/cms/sitemap.js:188)
-# is pure assignment -- `$row.data('position', position)`, `.html(position)`,
-# `dataset.position = position` -- so a repeated triple writes the same values twice
-# and the duplicate is cosmetic. That makes the fix free, and leaves nothing to decide:
-# nobody would argue for the duplicate, and the intent is already written into the code
-# because the dedupe call was there and was meant to work. Characterizing it would have
-# meant asserting that a misplaced parenthesis is correct.
 module Cms
   class SectionNodesControllerTest < ActionController::TestCase
     tests Cms::SectionNodesController
@@ -92,44 +57,13 @@ module Cms
     test "move_to_position reports the siblings that need repositioning" do
       move(node_for(@third), @folder, 0)
 
-      # The payload drives Sitemap.prototype.updateValuesOnSuccess, which looks each
-      # row up by id -- so the ids have to be the ones the sitemap is displaying.
       assert_includes updated_ids, node_for(@first).id
       assert_includes updated_ids, node_for(@second).id
       assert_includes updated_ids, node_for(@third).id
     end
 
-    # -------------------------------------------------------------------------
-    # CHARACTERIZATION: the `rescue StandardError` cannot report the two failures
-    # most likely to reach it.
-    #
-    # section_nodes_controller.rb:52-59 builds its failure message by interpolating
-    # `node_to_move.node.name` and `target_parent.node.name` -- but both of those are
-    # assigned by `SectionNode.find` calls *inside* the begin block:
-    #
-    #     node_to_move   = SectionNode.find(params[:id])            # :28
-    #     target_parent  = SectionNode.find(params[:target_node_id]) # :35
-    #
-    # So whenever a find is what raised, the corresponding local is nil when the
-    # handler runs, and the handler raises NoMethodError on nil. Nothing catches that,
-    # so an unknown id produces an unhandled exception instead of the JSON error
-    # response the action was written to return.
-    #
-    # Measured: the JSON error branch renders only if **both** finds succeed and
-    # something later raises. No such case was found -- even moving a folder into its
-    # own descendant returns 200.
-    #
-    # Identical on both bundles. NOT caused by the upgrade.
-    #
-    # NOT FIXED. The repair means composing a message without the objects that failed
-    # to load, which is a decision about what the error should say -- and unlike the
-    # dedupe below, there is no existing intent in the code to read off. The three
-    # branches this stage owns are named in work item 4.7; this is a fourth, found by
-    # instrumenting them, and it is recorded rather than absorbed.
-    #
-    # Both directions asserted, so a fix that handles one id and not the other is
-    # still caught.
-    # -------------------------------------------------------------------------
+    # CHARACTERIZATION of a known bug: the rescue builds its message from node_to_move and
+    # target_parent, which are nil when their find raised. Flip these when it is fixed.
     test "CHARACTERIZATION: an unknown target_node_id escapes the rescue" do
       assert_raises(NoMethodError) do
         put :move_to_position, params: {id: node_for(@first).id, target_node_id: -1}
@@ -144,11 +78,6 @@ module Cms
 
     # --- the dedupe -----------------------------------------------------------
 
-    # THE REGRESSION TEST for the TODO(Phase 4) marker. A move within one folder makes
-    # `previous_parent` and `target_parent` the same record, so both halves of
-    # `nodes_to_update_on_success` run the same query and every sibling came back twice.
-    #
-    # Before the fix this failed with each id appearing exactly twice.
     test "a move within one folder reports each sibling once" do
       move(node_for(@third), @folder, 0)
 
@@ -160,9 +89,6 @@ module Cms
                    "it cannot see across the two halves: #{ids.inspect}"
     end
 
-    # Guards the guard. If the two halves ever stop being combined at all, the test
-    # above would pass against a payload that simply lost the previous parent's
-    # siblings -- which is the failure the dedupe fix could plausibly cause.
     test "a move between folders reports siblings from both the old and new parent" do
       move(node_for(@first), @other_folder, 0)
 

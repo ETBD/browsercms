@@ -67,25 +67,8 @@ class SchemaStatementsTest < ActiveSupport::TestCase
     assert found_c.include?("foo")
   end
 
-  # ---------------------------------------------------------------------------
-  # Phase 4, stage E -- work item 4.3 / Tier B B3, criterion 6.
-  # Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-  #
-  # `create_content_table` is the migration DSL every BrowserCMS project depends on,
-  # and it is the largest blast radius in the codebase: every migration in this
-  # engine and in every downstream project runs through it. Internally it calls
-  # create_table, change_table and column_exists?, all of which have shifted
-  # signatures and keyword-argument requirements across six majors.
-  #
-  # Unlike most Tier B items this one fails LOUDLY -- but it fails at *migration*
-  # time, which in practice means in someone's deploy rather than in CI. These
-  # tests move that failure to here.
-  #
-  # The DSL takes exactly two options, both defaulting to true, so the matrix is
-  # 2x2 and is enumerated in full below. Each case asserts the COMPLETE column set
-  # on both tables rather than the presence of one column, because the failure mode
-  # worth catching is a column quietly appearing or disappearing.
-  # ---------------------------------------------------------------------------
+  # --- create_content_table: the full 2x2 option matrix. Each case asserts the complete
+  # column set, because the failure worth catching is a column quietly appearing or disappearing. ---
 
   # Always present on a content table, whatever the options.
   BASE_COLUMNS = %w(archived created_at created_by_id deleted id published updated_at updated_by_id).freeze
@@ -132,8 +115,6 @@ class SchemaStatementsTest < ActiveSupport::TestCase
            "versioned: false must not create a _versions table"
   end
 
-  # Two asymmetries between the pair of tables that are easy to break and easy to
-  # miss, because both tables carry most of the same columns.
   test "lock_version is on the content table only, version_comment on the versions table only" do
     connection.create_content_table :possibly_versioned_blocks
 
@@ -144,9 +125,7 @@ class SchemaStatementsTest < ActiveSupport::TestCase
     assert_column_does_not_exist :possibly_versioned_blocks, :version_comment
   end
 
-  # The block is applied to BOTH tables -- a versioned content type has to carry its
-  # own columns in its history as well as its current row, or version_comparisons
-  # and reverts silently lose data.
+  # History needs the type's own columns too, or version comparisons and reverts lose data.
   test "the caller's block is applied to the content table and the versions table" do
     connection.create_content_table :possibly_versioned_blocks do |t|
       t.string :headline
@@ -159,11 +138,6 @@ class SchemaStatementsTest < ActiveSupport::TestCase
     end
   end
 
-  # Anything not consumed as :versioned or :name is forwarded to create_table. This
-  # is the line B3 flags -- `create_table table_name, options` is positional today
-  # and becomes an ArgumentError if options ever turn into keyword arguments. The
-  # assertion is on the resulting table rather than on the call, so it survives
-  # whichever way Rails spells it.
   test "unrecognised options are forwarded to create_table" do
     connection.create_content_table :non_versioned_blocks, versioned: false, id: false do |t|
       t.integer :owner_id

@@ -20,10 +20,7 @@ class NamespacesTest < ActiveSupport::TestCase
           klass = klass_name.constantize
           if klass.class == Class
             subclasses << klass
-            # Rails 4.2's Class#descendants also yields singleton classes (the
-            # guard for that wasn't added until Rails 5). They are never valid
-            # targets here, and calling respond_to? on the singleton class of a
-            # Railtie instance raises TypeError, so drop them first.
+            # Rails 4.2's descendants includes singleton classes, which raise TypeError on respond_to?.
             descendants = klass.send(:descendants).reject { |x| x.singleton_class? }
             subclasses += descendants.collect{|x| x.respond_to?(:constantize) ? x.constantize : x}
           else

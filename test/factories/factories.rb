@@ -1,14 +1,6 @@
 require File.join(File.dirname(__FILE__), '../support/factory_helpers')
 include FactoryHelpers
 
-# The predecessor gem, at 4.7, always used the :create strategy for
-# `association`, whatever
-# strategy the parent factory was run with. factory_bot 5.0 flipped the default
-# to use_parent_strategy = true, so `build(:page)` started *building* its
-# section instead of creating it -- an unsaved Section, which SectionNode#section=
-# hands to ancestry's parent=, which raises "No child ancestry for new record".
-# 21 unit errors, on both bundles. Restore the 4.7 behaviour: this phase is a
-# port, and changing association strategy is a behaviour change, not a rename.
 FactoryBot.use_parent_strategy = false
 
 FactoryBot.define do
@@ -157,11 +149,6 @@ FactoryBot.define do
   Cms::Authoring::PERMISSIONS.each do |p|
     perm_name = "#{p.to_s}_permission".to_sym
     factory perm_name, :class => Cms::Permission do |m|
-      # `p` is the block parameter of the enclosing PERMISSIONS.each, not
-      # Kernel#p: inside an attribute block `self` is the evaluator, so the bare
-      # name resolves to the local only because the local is in lexical scope.
-      # Each iteration closes over its own binding, so every permission factory
-      # still gets its own name.
       m.name { p }
     end
   end

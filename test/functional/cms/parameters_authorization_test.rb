@@ -1,25 +1,5 @@
 require 'test_helper'
 
-# Phase 4, stage F -- work item 4.4 / Tier B B9, criterion 7.
-# Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# The two remaining B9 sites, and the two that matter most: both are AUTHORIZATION
-# logic implemented by mutating a params sub-hash.
-#
-#   pages_controller.rb:124-128   strips :hidden, :archived and :visibility unless the
-#                                 user can publish_content
-#   sections_controller.rb:42     strips 'group_ids' unless the user can administrate
-#
-# `.delete` still exists on ActionController::Parameters in Rails 5; what changed is
-# that Parameters is no longer a Hash, so surrounding code that assumed Hash semantics
-# can behave differently. A regression here fails OPEN -- a user who should not be able
-# to set these fields silently gets to set them -- which is the worst available failure
-# mode and produces no error to notice.
-#
-# Both directions are asserted in every case. A test that only checks the restricted
-# user would still pass if the strip ran unconditionally and broke the feature for
-# everyone; a test that only checks the privileged user would pass if the strip never
-# ran at all. Neither half is worth anything alone.
 module Cms
   class VisibilityParamsAuthorizationTest < ActionController::TestCase
     tests Cms::PagesController
@@ -86,17 +66,12 @@ module Cms
     include Cms::ControllerTestHelper
 
     def setup
-      # Ordering mirrors the working test at sections_controller_test.rb:23 --
-      # login_as_cms_admin BEFORE given_there_is_a_sitemap. Built the other way round
-      # the admin ends up outside root_section's groups and every update answers 403.
+      # login_as_cms_admin must run before given_there_is_a_sitemap, or the admin gets 403.
       given_a_site_exists
       @admin = login_as_cms_admin
       given_there_is_a_sitemap
       @restricted_group = create(:group, name: "Should Not Be Assignable",
                                  group_type: create(:group_type, name: "Other", cms_access: true))
-      # `groups: root_section.groups` is required for anyone to be able to edit this
-      # section at all -- without it the controller answers 403 before reaching the
-      # params, and both tests below would pass for entirely the wrong reason.
       @section = create(:section, parent: root_section, name: "Target Section",
                         groups: root_section.groups)
     end

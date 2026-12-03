@@ -21,10 +21,7 @@ Bundler::GemHelper.install_tasks
 require 'rake/testtask'
 require 'single_test/tasks'
 
-# Each suite runs in its own process and merges into coverage/.resultset.json
-# under a name SimpleCov otherwise *guesses*. Two suites that guess alike
-# overwrite each other, so name them explicitly. Returns a task name suitable
-# for use as a prerequisite; the test subprocess inherits the environment.
+# Names each suite's coverage entry; SimpleCov's guessed names can collide and overwrite each other.
 def coverage_suite(name)
   suite_task = "coverage:suite:#{name.downcase.tr(' ', '_')}"
   task(suite_task) { ENV['COVERAGE_SUITE'] = name }
@@ -54,11 +51,7 @@ Rake::TestTask.new('test:functionals' => ['project:ensure_db_exists', 'app:test:
   t.warning = false
 end
 
-# test/*_test.rb, test/helpers/** and the dummy app's own tests under
-# test/dummy/test/** are matched by none of the patterns above, so until this
-# task existed they were in the repo but never run. `rake app:test` looks like
-# the answer and is not -- it exits 0 having run nothing, because Rails 4.2
-# hands it the literal top-level task name ("app:test") and matches no sub-task.
+# Tests no pattern above matches. `rake app:test` looks like it runs them, but on 4.2 it runs nothing.
 Rake::TestTask.new('test:orphans' => ['project:ensure_db_exists', 'app:test:prepare', coverage_suite('Orphan Tests')]) do |t|
   t.libs << 'lib'
   t.libs << 'test' # so the dummy app's `require "test_helper"` finds the engine's
@@ -82,9 +75,7 @@ Cucumber::Rake::Task.new({'features:all' => coverage_suite('Cucumber Features (a
   t.cucumber_opts = "launch_on_failure=false features --format progress"
 end
 
-# @cli scenarios shell out through aruba, so their coverage is collected in a
-# child process SimpleCov cannot see. Named anyway, so the entry is distinct
-# rather than overwriting the in-process cucumber result with an empty one.
+# Coverage here is in child processes SimpleCov can't see; named so it doesn't overwrite the cucumber entry.
 Cucumber::Rake::Task.new('features:cli' => ['project:ensure_db_exists', 'app:test:prepare', coverage_suite('Cucumber CLI Features')]) do |t|
   t.cucumber_opts = "features --format progress --tags @cli"
 end
@@ -98,9 +89,7 @@ Cucumber::Rake::Task.new('features:wip:all', 'Run all scenarios (including slow)
 end
 
 Cucumber::Rake::Task.new('features:known-bugs', 'Run all scenarios with known bugs.') do |t|
-  # The tags and format live in the `known_bugs` profile in config/cucumber.yml,
-  # not here. Naming a profile is what stops cucumber auto-applying `default`,
-  # and `default` carries --strict -- see the note on that profile.
+  # A named profile stops cucumber applying `default`, whose --strict fails on pending steps.
   t.profile = 'known_bugs'
 end
 
@@ -139,11 +128,6 @@ end
 # Build and run against Postgres.
 task 'ci:test' => ['db:drop', 'db:create:all', 'db:install', 'test']
 
-# Checked once, after the chain, rather than through SimpleCov's own
-# minimum_coverage -- that is enforced in every test process's at_exit, so the
-# first suite would fail the build for not meeting the whole chain's threshold
-# on its own. `test` raises on failure, so a red suite short-circuits this,
-# which is the right order: coverage from a failing run means nothing.
 Rake::Task['ci:test'].enhance { Rake::Task['coverage:check'].invoke }
 
 task :default => 'ci:test'

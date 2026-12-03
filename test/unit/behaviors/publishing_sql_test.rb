@@ -1,45 +1,9 @@
 require 'test_helper'
 
-# Phase 4, stage H -- work item 4.7 / Tier B B7.
-# Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# WHY THIS FILE EXISTS
-#
-# `publish!` (publishing.rb:118) is the one place in the engine that writes content
-# state with hand-built SQL rather than through ActiveRecord. Two consequences:
-#
-#   1. Nothing about it is checked by Rails' own tests, and a Rails change to
-#      quoting, `update_column`, or `unscoped` lands here silently.
-#   2. `publish` (publishing.rb:101) wraps it in `rescue Exception => e; false`, so
-#      when it breaks it does not raise -- it returns false and logs.
-#
-# Point 2 is not hypothetical. Stage B.4 found `publish!` calling
-# `self.class.quote_value(id)` with one argument against 4.2's two-parameter
-# `quote_value`. It raised ArgumentError on every call, `publish` swallowed it, and
-# publishing a non-versioned record **silently did nothing for years**. The test that
-# should have caught it had been edited to agree with the bug
-# (publishable_test.rb#test_publish_on_save, now inverted back).
-#
-# So B7 asks for the one thing that would have caught it: assert what is **in the
-# database** after publishing, read back through a fresh query rather than from the
-# in-memory object. That distinction is the whole point here -- `publish!` sets
-# `self.published = true` in memory at publishing.rb:169 **whatever the SQL did**, so
-# an assertion on the object under test passes against a completely broken write.
-#
-# WHAT IS DELIBERATELY NOT ASSERTED
-#
-# The API shape. publishing.rb:161 still calls `connection.quote(value, column)`,
-# whose two-argument form is deprecated at 5.0 and removed at 5.1 (Tier B, B7). These
-# tests assert the row that comes out, not the call that produced it, so they survive
-# that removal and will fail if -- and only if -- the fix for it is wrong.
+# Asserts what is in the database, via a fresh query: publish! sets `published` in memory
+# whatever the SQL did, and `publish` swallows errors, so the object can't be trusted.
 
-# The engine has no publishable-but-not-versioned model, which is exactly why the
-# branch at publishing.rb:142-166 went unexercised long enough for B.4 to hide in it.
-# Downstream projects do define them. This is the only way to reach that branch.
-#
-# Defined at top level rather than under `Cms`, deliberately: namespaces_test.rb
-# enumerates every constant in that namespace at load time and would adopt a test-only
-# model as engine surface.
+# The only way to reach publishing's non-versioned branch. Top level, not under Cms (see namespaces_test.rb).
 ActiveRecord::Base.connection.instance_eval do
   drop_table(:nonversioned_publishables) if table_exists?(:nonversioned_publishables)
   create_table(:nonversioned_publishables) do |t|
@@ -55,9 +19,6 @@ end
 
 class PublishingSqlTest < ActiveSupport::TestCase
 
-  # Deliberately not `reload`, and deliberately not the model. This reads the column
-  # straight out of the table, so no scope, no attribute cache and no in-memory
-  # assignment can stand in for the write actually having happened.
   def column_in_db(klass, id, column)
     klass.connection.select_value(
       "SELECT #{column} FROM #{klass.quoted_table_name} WHERE id = #{id}"
@@ -66,14 +27,11 @@ class PublishingSqlTest < ActiveSupport::TestCase
 
   def published_in_db?(klass, id)
     value = column_in_db(klass, id, 'published')
-    # 4.2's PG adapter hands back "t"/"f"; 5.0's hands back true/false. Both bundles
-    # run this file, so normalise rather than assert on the adapter's typecasting.
+    # 4.2's PG adapter returns "t"/"f"; 5.0's returns true/false.
     [true, 't', 'true', 1, '1'].include?(value)
   end
 
-  # ---------------------------------------------------------------------------
-  # The versioned branch (publishing.rb:125-141) -- every content type in the engine
-  # ---------------------------------------------------------------------------
+  # --- versioned branch: every content type in the engine ---
 
   test "publish! promotes the draft's values onto the live row in the database" do
     block = Cms::HtmlBlock.create!(name: "v1", content: "first", publish_on_save: true)
@@ -106,8 +64,6 @@ class PublishingSqlTest < ActiveSupport::TestCase
            "row via update_column. A fix that only does one leaves the two disagreeing."
   end
 
-  # publishing.rb:97-98 documents this: "This will not create a new version, and will
-  # not persist changes made to a record." Nothing asserted it.
   test "publish! creates no new version row" do
     block = Cms::HtmlBlock.create!(name: "v1", content: "first", publish_on_save: false)
     before = Cms::HtmlBlock::Version.where(original_record_id: block.id).count
@@ -130,10 +86,7 @@ class PublishingSqlTest < ActiveSupport::TestCase
                  "a no-op publish must not touch the row"
   end
 
-  # ---------------------------------------------------------------------------
-  # The non-versioned branch (publishing.rb:142-166) -- the hand-built UPDATE, and
-  # the branch B.4's defect lived in
-  # ---------------------------------------------------------------------------
+  # --- non-versioned branch: the hand-built UPDATE ---
 
   test "publish! flips published in the database for a non-versioned record" do
     record = NonversionedPublishable.create!(name: "A", publish_on_save: false)
@@ -147,9 +100,6 @@ class PublishingSqlTest < ActiveSupport::TestCase
            "exactly how B.4 stayed hidden."
   end
 
-  # The WHERE clause of that UPDATE is assembled by string interpolation. A record
-  # published one row at a time is the normal case; a record that publishes the whole
-  # table is the failure mode, and it would look identical from the published record.
   test "publish! on a non-versioned record touches only that row" do
     target = NonversionedPublishable.create!(name: "Target", publish_on_save: false)
     bystander = NonversionedPublishable.create!(name: "Bystander", publish_on_save: false)
@@ -161,33 +111,8 @@ class PublishingSqlTest < ActiveSupport::TestCase
            "the interpolated WHERE published more than it was asked to"
   end
 
-  # ---------------------------------------------------------------------------
-  # CHARACTERIZATION: `publish` swallows everything, including programming errors.
-  #
-  # publishing.rb:101-106:
-  #
-  #     def publish
-  #       publish!
-  #     rescue Exception => e
-  #       logger.warn(...)
-  #       false
-  #     end
-  #
-  # `rescue Exception` catches NoMethodError, ArgumentError, TypeError -- every bug
-  # class as well as every legitimate failure. That is the mechanism, not a
-  # contributing factor, by which B.4's ArgumentError survived years of green builds:
-  # the call site is `publish_if_needed` -> `publish`, so nothing ever raised.
-  #
-  # NOT FIXED. Narrowing this to StandardError, or letting it raise, changes what
-  # happens on every save of every content type in the engine, on 4.2 as much as 5.0.
-  # That is a product decision about failure handling, not an upgrade one -- the same
-  # line D6 drew.
-  #
-  # This pins the current behaviour so the next person who finds a swallowed bug can
-  # see that the swallowing is known and deliberate rather than rediscovering it.
-  # When it is narrowed, this test fails: that is the signal to rewrite it, not to
-  # widen the rescue again.
-  # ---------------------------------------------------------------------------
+  # CHARACTERIZATION: `publish` rescues Exception, so programming errors become `false`.
+  # Known and not fixed (a product decision). When it is narrowed, rewrite this test.
   test "CHARACTERIZATION: publish returns false instead of raising a programming error" do
     block = Cms::HtmlBlock.create!(name: "v1", content: "first", publish_on_save: false)
     block.stubs(:publish!).raises(NoMethodError, "undefined method `quote_value'")

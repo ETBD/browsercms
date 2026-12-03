@@ -1,31 +1,6 @@
 require 'test_helper'
 
-# Phase 4, stage I -- work item 4.7, final bullet ("Tier C fixes with a behavioural
-# choice"). Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# Two error branches that no suite has ever executed, and that both had `render text:`
-# until Phase 3 converted them to `render plain:` in 70b22bdf.
-#
-# WHY THIS MATTERS MORE THAN THE BRANCHES THEMSELVES SUGGEST
-#
-# `render text:` is deprecated at Rails 5.0 and **removed at 5.1**. Phase 3 made the
-# conversion correctly, but nothing executed either branch afterwards, so the
-# conversion was unverified -- and the two forms are not interchangeable:
-#
-#     render text:  "Fail"   ->  Content-Type: text/html
-#     render plain: "Fail"   ->  Content-Type: text/plain
-#
-# That is why each test below asserts the **body and the content type**, not just the
-# status. A status-only assertion passes against either form and would have told us
-# nothing about the thing we actually need to know at 5.1.
-#
-# These pin 4.2 and pass on the Gemfile bundle unchanged.
 module Cms
-  # content_block_controller.rb:138. `versions` answers 501 for a content type that is
-  # not versioned. Measured: Cms::Category, Cms::Tag, Cms::CategoryType and
-  # Cms::Portlet all report `versioned? == false`, all have a registered ContentType,
-  # and all have a ContentBlockController subclass -- so the branch is reachable
-  # through four routed controllers and had never been taken by a test.
   class NotVersionedVersionsBranchTest < ActionController::TestCase
     tests Cms::CategoriesController
     include Cms::ControllerTestHelper
@@ -50,9 +25,6 @@ module Cms
                    "Phase 3 made actually took."
     end
 
-    # Guards the guard. If `model_class.versioned?` ever answered true for everything,
-    # the test above would be asserting a branch nothing reaches, and a versioned type
-    # would silently start returning 501 instead of its version list.
     test "versions loads normally for a content type that is versioned" do
       assert Cms::HtmlBlock.versioned?, "precondition"
 

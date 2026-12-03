@@ -1,67 +1,15 @@
 require 'test_helper'
 
-# Phase 4, stage C -- work item 4.2 / Tier B B10.
-# Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# One hour of work, and the cheapest defence available against the largest single
-# item in the whole upgrade: Zeitwerk at Rails 6.0.
-#
-# WHY THIS EXISTS
-#
-# lib/cms/engine.rb:112-116 pushes nine paths onto
-# ActiveSupport::Dependencies.autoload_paths -- an API Zeitwerk does not have at
-# all. Zeitwerk replaces "search these directories for a missing constant" with a
-# strict, eager mapping: a file at <root>/a/b_c.rb MUST define A::BC, or the
-# application does not boot. Nothing in this repo checks that mapping today, so the
-# 6.0 hop would discover every violation at once, at boot, with no inventory.
-#
-# These tests are that inventory.
-#
-# WHAT THE TEST ENVIRONMENT REQUIRES
-#
-# test/dummy/config/environments/test.rb sets `config.eager_load = false`, so
-# eager loading has to be asked for explicitly. Flipping the config instead would
-# slow every test in the suite and change what other tests exercise.
+# Checks Zeitwerk's naming contract (the path implies the constant) now, so Rails 6.0 doesn't
+# find every violation at boot. The test env has eager_load = false, so this asks explicitly.
 class EagerLoadTest < ActiveSupport::TestCase
 
-  # ---------------------------------------------------------------------------
-  # This test runs in the default suite. It did not always -- it was written in stage C
-  # and held out until stage F, because `Rails.application.eager_load!` loads files no
-  # suite otherwise touches and that changes what the coverage report measures:
-  #
-  #     branch numerator    unchanged     (nothing became less tested)
-  #     branch denominator  +28 branches  (in 6 files nothing loads)
-  #
-  # The branch baseline was re-measured rather than worked around. The reasoning is in
-  # lib/tasks/core_tasks.rake next to COVERAGE_MINIMUM_BRANCH, and in stage F of
-  # docs/rails-upgrade/phase-4-implementation-plan.md.
-  # ---------------------------------------------------------------------------
-
-  # Files whose constant name does not match the path Zeitwerk will derive from it.
-  # EVERY ENTRY HERE IS A 6.0 BOOT FAILURE. The list is the work item, not an
-  # excuse for it -- it exists so that *new* violations fail immediately while the
-  # known ones wait for the hop that owns them.
-  #
-  # Do not add to this list to make a test pass. Adding an entry means committing a
-  # file that will stop the application booting on Rails 6.
+  # Every entry is a Rails 6.0 boot failure. Don't add to this list to make the test pass.
   KNOWN_ZEITWERK_MISMATCHES = {
-    # Root is app/portlets, so the path implies Helpers::Cms::ListPortletHelper.
-    # The file actually defines a bare top-level `ListPortletHelper` -- it is
-    # missing BOTH the Helpers:: segment and the Cms:: segment, and
-    # `Cms::ListPortletHelper` does not resolve either.
-    #
-    # It works today because portlet helpers are resolved by Rails' helper lookup
-    # at render time rather than by constant autoloading. Zeitwerk does not care
-    # how it is reached; it validates the mapping at boot.
-    #
-    # Fix at 6.0 by one of: moving the file to app/helpers/cms/, renaming the
-    # constant to match the path, or registering app/portlets/helpers as its own
-    # autoload root the way engine.rb:116 already does for the host application.
+    # Defines a bare ListPortletHelper; it works today via helper lookup, not autoloading.
     'Helpers::Cms::ListPortletHelper' => 'app/portlets/helpers/cms/list_portlet_helper.rb',
   }.freeze
 
-  # Guards the guard. If eager_load_paths ever stops including the engine's own
-  # app directories, the sweep below would check almost nothing and still pass.
   MINIMUM_FILES_SWEPT = 100
 
   def engine_roots
@@ -89,9 +37,6 @@ class EagerLoadTest < ActiveSupport::TestCase
     end
   end
 
-  # The Zeitwerk contract, checked against the classic autoloader. This is the
-  # whole point of the file: it catches a naming violation on the day it is
-  # committed instead of at the 6.0 boot.
   test "every file in the engine's eager-load roots defines the constant its path implies" do
     Rails.application.eager_load!
 
@@ -129,8 +74,6 @@ class EagerLoadTest < ActiveSupport::TestCase
            "how much 6.0 work is left: #{fixed.join(', ')}"
   end
 
-  # The `Cms::` namespace is the engine's public surface. A constant that stops
-  # resolving here breaks consuming applications, not just this suite.
   test "the engine's core Cms constants resolve after eager loading" do
     Rails.application.eager_load!
 

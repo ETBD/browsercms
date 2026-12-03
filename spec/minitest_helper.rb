@@ -4,13 +4,7 @@ require 'simplecov'
 require File.expand_path("../../test/dummy/config/environment.rb", __FILE__)
 require "rails/test_help"
 require "minitest/spec"
-# mocha 1.x's minitest adapter assigns ::MiniTest::Assertion
-# (mocha/integration/mini_test/adapter.rb:26). That camelCase alias is defined
-# in exactly one place -- the deprecated legacy shim file this phase stopped
-# requiring -- and
-# which also drags in the deprecated Minitest::Unit::TestCase shim. Alias the
-# one constant mocha needs instead of requiring the whole deprecated file.
-# Delete this when mocha goes to 2.x, which dropped the legacy reference.
+# mocha 1.x's adapter references MiniTest::Assertion; delete when mocha is 2.x.
 MiniTest = Minitest unless defined?(MiniTest)
 require 'mocha/minitest'
 

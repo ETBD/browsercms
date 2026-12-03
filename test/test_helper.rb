@@ -9,13 +9,7 @@ Rails.backtrace_cleaner.remove_silencers!
 # Load support files
 Dir["#{File.dirname(__FILE__)}/support/**/*.rb"].each { |f| require f }
 
-# mocha 1.x's minitest adapter assigns ::MiniTest::Assertion
-# (mocha/integration/mini_test/adapter.rb:26). That camelCase alias is defined
-# in exactly one place -- the deprecated legacy shim file this phase stopped
-# requiring -- and
-# which also drags in the deprecated Minitest::Unit::TestCase shim. Alias the
-# one constant mocha needs instead of requiring the whole deprecated file.
-# Delete this when mocha goes to 2.x, which dropped the legacy reference.
+# mocha 1.x's adapter references MiniTest::Assertion; delete when mocha is 2.x.
 MiniTest = Minitest unless defined?(MiniTest)
 require 'mocha/minitest'
 require 'action_view/test_case'
@@ -32,25 +26,12 @@ require 'factory_bot'
 require 'factories/factories'
 require 'factories/attachable_factories'
 
-# A global warning suppression used to sit here, to quiet HTML-parsing noise in
-# the functional tests. It also silenced every Ruby deprecation warning in the
-# suite -- and those are the roadmap for the Rails upgrade, so they are worth
-# the noise. Do not reinstate a blanket suppression: silence a specific warning
-# at a specific call site, with a comment saying why.
+# No blanket $VERBOSE = nil: deprecation warnings are the upgrade roadmap (see test/quiet_warnings.rb).
 
 require 'support/engine_controller_hacks'
 
-# The suite runs two cleaning strategies side by side: ActiveSupport::TestCase
-# rolls each test back in a transaction, while Minitest::Spec truncates via
-# DatabaseCleaner after every example. db:install seeds a Home page and a
-# /system section, and the first truncation permanently removes them -- so a
-# transactional test saw seeded data or an empty table depending purely on
-# where the random test order happened to put the first spec. Tests that assert
-# the exact contents of the root section (Section#master_section_list,
-# #sitemap, #visible_child_nodes) passed or failed on that coin flip.
-#
-# Start every run from the same empty database. The helpers in
-# support/factory_helpers.rb all find_or_create what they need.
+# Start from an empty database: specs truncate mid-run (removing seeded data), so transactional
+# tests would otherwise depend on test order.
 require 'database_cleaner'
 DatabaseCleaner.clean_with(:truncation)
 
@@ -209,15 +190,8 @@ class ActionController::TestCase
   include Devise::Test::ControllerHelpers
 end
 
-# Defined here and included nowhere -- and login_as asserts 403 immediately
-# after a successful login, so it could not have passed in years. Converted
-# rather than deleted: this phase is a port, and "no tests were lost" is easier
-# to defend if nothing was removed. Flagged for Phase 3's dead-code item.
-#
-# Note this call is NOT covered by the KeywordControllerArgs shim above: that
-# prepends to ActionController::TestCase, and integration tests go through
-# ActionDispatch::IntegrationTest#process, which has a different signature
-# entirely. If this module is ever revived it will break on the 4.2 bundle.
+# Unused, and can't pass (login_as asserts 403 after a successful login). Not covered by
+# KeywordControllerArgs: integration tests have a different process signature.
 module Cms::IntegrationTestHelper
   def login_as(user, password = "password")
     get login_url
@@ -263,22 +237,13 @@ if Gem::Version.new(RUBY_VERSION)>=Gem::Version.new('2.6.0')
   end
 end
 
-# Rails 4.2's ActionController::TestCase#process has three positional slots and
-# no keyword handling: `def process(action, http_method = 'GET', *args)` then
-# `parameters, session, flash = args` (actionpack-4.2.11.3 test_case.rb:595).
-# So `get :show, params: {id: 5}` arrives as params[:params][:id] and the
-# controller never sees :id -- a silently wrong answer, not an error. Rails 5.0
-# accepts both forms; 5.1 accepts only the keyword form. No single form works on
-# both, so the call sites are written the 5.x way and translated back here, once,
-# for the 4.2 bundle only. Delete this whole block in Phase 5.
+# Rails 4.2 controller tests take positional params, so `get :x, params: {...}` silently nests them.
+# Call sites use the 5.x form; this translates back on 4.2 only. Delete with 4.2 support.
 if Gem::Version.new(Rails.version) < Gem::Version.new('5.0.0')
   module KeywordControllerArgs
     TRANSLATABLE = [:params, :session, :flash].freeze
 
-    # 4.2 has no positional slot for any of these. Zero call sites use one today
-    # (no xhr / xml_http_request / as: / format: anywhere in test/functional).
-    # Raise rather than drop: a dropped keyword is a test that passes for the
-    # wrong reason, which is the one failure mode this shim must not have.
+    # Raise rather than drop: a dropped keyword is a test passing for the wrong reason.
     UNTRANSLATABLE = [:xhr, :as, :format, :body, :env, :headers].freeze
 
     def process(action, http_method = 'GET', *args)

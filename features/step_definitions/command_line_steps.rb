@@ -54,15 +54,7 @@ Then /^a demo project named "([^"]*)" should be created$/ do |project|
   check_file_presence expected_files, true
 end
 
-# Generating a project is the single most expensive thing these features do, so
-# it happens once per run and every scenario gets a copy.
-#
-# This used to swap @dirs to point aruba at the scratch directory and generate
-# there directly. Aruba 0.14 has no @dirs -- the swap did nothing, the scratch
-# directory stayed empty, and the copy below then failed on a source that was
-# never created. Generate into aruba's working directory (the only place aruba
-# will run a command) and copy *out* to the cache instead; aruba wipes the
-# working directory between scenarios, so the cached copy is what survives.
+# Project generation is slow, so generate once per run and give each scenario a copy.
 Given /^a BrowserCMS project named "([^"]*)" exists$/ do |project_name|
   cached = File.absolute_path(File.join(ARUBA_SCRATCH_DIR, project_name))
 
@@ -129,17 +121,7 @@ Then /^the file "([^"]*)" should contain the following content:$/ do |file, tabl
   end
 end
 
-# The negated form used to be missing from aruba, so it was defined here. Aruba
-# 0.14 provides it -- `(?:a|the) file(?: named)? "..." should (not )?contain:` --
-# and keeping this one made every use of it a Cucumber::Ambiguous abort, which
-# took down the whole @cli run before a single result was reported.
-
 When /^the correct version of Rails should be added to the Gemfile$/ do
-  # Not a literal: `rails new` writes `gem 'rails', '4.2.11.3'` on 4.2 but
-  # `gem 'rails', '~> 5.0.7', '>= 5.0.7.2'` on 5.0 -- app_base.rb's
-  # #rails_version_specifier splits a four-segment version into a pair of
-  # constraints. What the step means is "a rails entry naming the version this
-  # bcms is running under", which is the same claim on both.
   expect_file_to_match(
     "#{project_name}/Gemfile",
     /^gem 'rails',.*#{Regexp.escape(Rails::VERSION::STRING)}/
@@ -147,8 +129,6 @@ When /^the correct version of Rails should be added to the Gemfile$/ do
 end
 
 When /^BrowserCMS should be added the Gemfile$/ do
-  # Single quotes: this line is written by Rails::Generators::Actions#gem, which
-  # has emitted single-quoted names since Rails 4.
   expect_file_to_contain("#{project_name}/Gemfile", "gem 'browsercms'")
 end
 

@@ -14,31 +14,8 @@ World(FactoryBot::Syntax::Methods)
 require 'aruba/cucumber'
 
 require 'capybara/dsl'
-# poltergeist deleted: it drives PhantomJS, which was abandoned in 2018, and
-# nothing here ever selected it. There are no @javascript scenarios and no
-# Capybara driver is assigned anywhere, so the require and its two commented-out
-# driver assignments were the whole of its presence. Phase 1, P1-7.
 
-# Where aruba generates projects.
-#
-# This MUST sit outside the browsercms checkout, and the reason is specific:
-# `rails new` does not run the `rails` on PATH. Rails::AppRailsLoader walks up
-# from the working directory looking for `bin/rails` or `script/rails` and execs
-# the first one it finds. From a working directory inside this repo it finds
-# this engine's own script/rails, which loads test/dummy's app, and railties
-# then refuses with
-#
-#   Can't initialize a new Rails application within the directory of another
-#
-# Every @cli scenario that generates a project dies there, and the rest die
-# downstream on the directory that was never created.
-#
-# These are aruba *configuration*, not instance variables. Aruba 0.14 dropped
-# the @aruba_dir/@dirs API this file used to set in a Before hook; the
-# assignments were silently ignored and the working directory fell back to the
-# default `tmp/aruba` -- inside the repo. @aruba_timeout_seconds was never an
-# aruba variable under any version (the deprecated name was
-# @aruba_exit_timeout), so the timeout has always been the 15s default too.
+# Must be outside this repo, or `rails new` finds our script/rails and refuses ("within the directory of another").
 ARUBA_WORKING_DIR = "../browsercms-tmp/aruba"
 ARUBA_SCRATCH_DIR = "../browsercms-tmp/cached-bcms-project"
 
@@ -100,15 +77,6 @@ end
 # Load the seed data once at the start of the test run.
 # By doing this here, and using transaction strategy, we ensure the fastest possible tests.
 DatabaseCleaner.clean_with :truncation
-# Seeding is noisy and the output tells you nothing. This used to call
-# Kernel#silence_stream, which Rails 4.2 deprecated and 5.0 removed outright --
-# on the next bundle it raised NoMethodError right here and took the whole
-# cucumber run down before a single scenario was collected.
-#
-# 5.0 keeps the implementation, but as a private instance method on
-# ActiveSupport::Testing::Stream, a module meant to be mixed into test cases and
-# one that does not exist at all on 4.2. So there is no name that resolves on
-# both. It is six lines; define it locally and neither version matters.
 def without_output_from(stream)
   original = stream.dup
   stream.reopen(IO::NULL)
