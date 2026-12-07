@@ -1,44 +1,6 @@
 require 'test_helper'
 
-# Phase 4, stage G -- item B.2, carried from stage B.
-# Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# THE BUG
-#
-# app/views/cms/pages/_main_form.html.erb rendered two partials that do not exist:
-#
-#     line  2   'cms/shared/version_conflict_error'
-#     line 23   "cms/shared/version_conflict_diff"
-#
-# app/views/cms/shared/ holds access_denied, error and error.xml -- nothing about
-# version conflicts. Both real partials live in app/views/cms/application/. So the
-# entire edit-conflict screen for Pages raised ActionView::MissingTemplate, on 4.2 and
-# on 5.0 alike. NOT an upgrade regression: it has been broken for as long as the paths
-# have said `shared`.
-#
-# Stage B found the first of the two while diagnosing ten Rails 5 failures, two of
-# which were reported as `Missing partial cms/shared/_version_conflict_error`. Those
-# two failures were a *symptom*: 5.0's touch was raising StaleObjectError where 4.2
-# did not, which drove pages_controller.rb into the conflict branch, which then hit
-# the missing partial. Fixing the locking (B.1) removed the StaleObjectError and with
-# it the only path that reached this code -- so the fix went green and the bug stayed.
-# That ordering is why B.2 was held back to its own stage rather than folded in.
-#
-# WHY IT COULD NEVER BE CAUGHT BY ACCIDENT
-#
-# pages_controller.rb:52 enters this branch only on ActiveRecord::StaleObjectError, and
-# no ordinary save raises one. The versioning behavior's create_or_update
-# (versioning.rb:294) does not issue an UPDATE against the page row at all -- it saves
-# a version row instead -- so the parent's lock_version is never checked on the write
-# path. The one place that did check it was the after_save touch, on 5.0 only, and
-# sync_locking_column_before_touch now keeps that from firing.
-#
-# So the branch is genuinely unreachable through ordinary use, and the failure it
-# produces is only visible to whoever hits a real conflict in production. The trigger
-# below is therefore stubbed: `save` is made to raise the error the controller declares
-# it rescues. Everything after that point is real -- the rescue, the second load of the
-# record, the full render of edit.html.erb through _form to _main_form and both
-# partials. It is the render that was broken, and it is the render being tested.
+# The edit-conflict screen, reached the way a user reaches it.
 module Cms
   class VersionConflictTest < ActionController::TestCase
     tests Cms::PagesController
@@ -53,19 +15,29 @@ module Cms
       @page = create(:page, section: root_section, name: "Contested Page")
       @page.name = "Version Two"
       @page.save!
-      # _version_conflict_error.html.erb:4 renders other_version.updated_by.full_name.
-      # The factory does not stamp one, and a nil here would fail the render for a
-      # reason that has nothing to do with the partial path.
+      # The conflict partial renders updated_by.full_name, which the factory doesn't set.
       @page.update_column(:updated_by_id, @admin.id)
     end
 
+    def lock_version_from_the_edit_form
+      get :edit, params: {id: @page.id}
+      assigns(:page).lock_version
+    end
+
+    # Editor B, who gets there first and wins.
+    def another_editor_saves(name = "Their Edit")
+      other = Cms::Page.find(@page.id).as_of_draft_version
+      other.name = name
+      # Assigning arms the stale check, like a real form post.
+      other.lock_version = other.lock_version
+      other.save!
+      Cms::Page.where(id: @page.id).update_all(updated_by_id: @admin.id)
+    end
+
     def update_with_stale_lock_version
-      # The error the controller declares it rescues, raised where it would really be
-      # raised from. Nothing downstream of this is stubbed.
-      Cms::Page.any_instance.stubs(:save).raises(
-        ActiveRecord::StaleObjectError.new(@page, "update")
-      )
-      put :update, params: {id: @page.id, page: {name: "My Edit", lock_version: 0}}
+      stale = lock_version_from_the_edit_form
+      another_editor_saves
+      put :update, params: {id: @page.id, page: {name: "My Edit", lock_version: stale}}
     end
 
     test "the edit-conflict screen renders" do
@@ -94,12 +66,10 @@ module Cms
                     "_version_conflict_diff.html.erb did not render. It was broken the " +
                     "same way and in the same file, and fixing only the error partial " +
                     "would have left this screen raising on the very next line."
-      assert_select "table#diff td", /Contested Page|Version Two/
+      assert_select "table#diff td", /Their Edit/
     end
 
-    # The point of showing the conflict rather than just erroring: the form comes back
-    # carrying the *other* version's lock_version, so resubmitting it wins the next
-    # round instead of conflicting again forever. _main_form.html.erb:3.
+    # Resubmitting with the other version's lock_version wins next time instead of conflicting forever.
     test "the conflict form carries the other version's lock_version forward" do
       update_with_stale_lock_version
 
@@ -107,9 +77,6 @@ module Cms
       assert_select "input#page_lock_version[value=?]", other_version.lock_version.to_s
     end
 
-    # Guards the guard. If the controller stops setting @other_version -- or the
-    # `if @other_version` wrapper in _main_form is removed -- the three tests above
-    # would still pass against a form that simply never shows a conflict.
     test "the ordinary edit screen renders neither conflict partial" do
       get :edit, params: {id: @page.id}
 
@@ -118,6 +85,74 @@ module Cms
       assert_select "#version-conflict", false,
                     "the conflict partial must render only in the conflict branch"
       assert_select "table#diff", false
+    end
+
+    # --- whether the conflict is real, not just whether the screen renders ---
+
+    test "the losing edit does not overwrite the winning one" do
+      update_with_stale_lock_version
+
+      assert_equal "Their Edit", Cms::Page.find(@page.id).draft.name,
+                   "the conflicting save must not have landed"
+    end
+
+    test "an ordinary edit with a current lock_version succeeds" do
+      current = lock_version_from_the_edit_form
+
+      put :update, params: {id: @page.id, page: {name: "Just Me", lock_version: current}}
+
+      assert_redirected_to @page
+      assert_equal "Just Me", Cms::Page.find(@page.id).draft.name
+      assert_nil assigns(:other_version)
+    end
+
+    test "the edit form carries the content row's real lock_version" do
+      db = Cms::Page.connection.select_value(
+        "SELECT lock_version FROM cms_pages WHERE id = #{@page.id}").to_i
+      assert_operator db, :>, 0, "precondition: the row has moved off the default"
+
+      get :edit, params: {id: @page.id}
+
+      # Message goes in options: after `?`, a bare String would be matched as the element's text.
+      assert_select "input#page_lock_version[value=?]", db.to_s,
+                    count: 1,
+                    message: "the edit form must post back the row's real lock_version"
+    end
+  end
+
+  # Content blocks reach the conflict screen through ContentBlockController, which has its own rescue.
+  class BlockVersionConflictTest < ActionController::TestCase
+    tests Cms::HtmlBlocksController
+    include Cms::ControllerTestHelper
+
+    def setup
+      given_a_site_exists
+      login_as_cms_admin
+      @admin = Cms::User.find_by_login('cmsadmin')
+      @block = create(:html_block, name: "Contested Block", content: "v1")
+    end
+
+    def update_with_stale_lock_version
+      get :edit, params: {id: @block.id}
+      stale = assigns(:block).lock_version
+
+      Cms::User.current = @admin
+      other = Cms::HtmlBlock.find(@block.id).as_of_draft_version
+      other.content = "Their Edit"
+      other.lock_version = other.lock_version
+      other.save!
+      Cms::HtmlBlock.where(id: @block.id).update_all(updated_by_id: @admin.id)
+
+      put :update, params: {id: @block.id, html_block: {content: "My Edit", lock_version: stale}}
+    end
+
+    test "the block conflict screen shows the conflict box and not the generic error box" do
+      update_with_stale_lock_version
+
+      assert_response :success
+      assert_select "#version-conflict", 1
+      assert_select "#errorExplanation", false,
+                    "a stale save is a conflict, not an error: only the Version Conflict box should show"
     end
   end
 end
