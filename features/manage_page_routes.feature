@@ -1,6 +1,6 @@
 Feature: Manage Page Routes
   Admins should be able to see existing Rails routes, as well as add new 'dynamic' routes via the Admin.
-  These routes will be used to handle custom portlet pages (like viewing a single 'News' article) using a
+  These routes will be used to handle custom pages (like viewing a single 'News' article) using a
   nicely formatted path.
 
   Background:
@@ -39,12 +39,11 @@ Feature: Manage Page Routes
 
   Scenario: A simple route to a CMS page
     Given a public page exists
-    When there is a portlet that displays ":name" from the route
+    When the page's template displays ":name" from the route
     When a page route with the pattern "/hello/:name" exists
     When I request /hello/World
     Then I should see "World"
 
-# Portlets are broken
 #  Scenario: Calling a route with valid segment constraints
 #    Given there is a dynamic page that looks up content by date
 #    And a page route with following exists:

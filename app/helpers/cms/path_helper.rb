@@ -40,16 +40,7 @@ module Cms
     def link_to_usages(block)
       count = block.connected_pages.count
       if count > 0
-        # Would love a cleaner solution to this problem, see http://stackoverflow.com/questions/702728
-        path = if Portlet === block
-                 usages_portlet_path(block)
-               else
-                 p = []
-                 p << engine_for(block)
-                 p << :usages
-                 p << block
-                 p
-               end
+        path = [engine_for(block), :usages, block]
         link_to count, path, :id => block.id, :block_type => block.content_block_type
       else
         count
@@ -80,7 +71,7 @@ module Cms
     #
     # This will work whether the block is:
     #   1. A block in a project (namespaced to the project) (i.e. Dummy::Product)
-    #   2. A core CMS block (i.e. Cms::Portlet)
+    #   2. A core CMS block (i.e. Cms::HtmlBlock)
     #   3. A block in a module (i.e. BcmsNews::NewsArticle)
     # e.g.
     #   engine_aware_path(Dummy::Product.find(1)) => /dummy/products/1

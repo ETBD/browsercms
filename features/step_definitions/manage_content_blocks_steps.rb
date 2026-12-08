@@ -39,13 +39,6 @@ When /^I Save And Publish$/ do
   click_publish_button
 end
 
-Given /^there are multiple pages of portlets in the Content Library$/ do
-  per_page = WillPaginate.per_page
-  (per_page * 2).times do
-    create(:portlet)
-  end
-end
-
 Given /^there are multiple pages of html blocks in the Content Library$/ do
   per_page = WillPaginate.per_page
   two_pages_of_blocks = (per_page * 2) - Cms::HtmlBlock.count
@@ -70,11 +63,6 @@ end
 Then /^I should see the second page of content$/ do
   expect(page.status_code).to eq(200)
   expect(page.body).to have_css('#previous_page_link')
-end
-
-When /^I create a new "([^"]*)" portlet$/ do |portlet_type|
-  click_on 'create_new_portlet'
-  click_on portlet_type
 end
 
 Given /^I have an Html block in draft mode$/ do

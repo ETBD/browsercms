@@ -26,10 +26,6 @@ class UnnamespacedBlock
   extend ::ActiveModel::Naming
 end
 
-class PortletSubclass < Cms::Portlet
-
-end
-
 module BcmsWidgets
   class Engine < Rails::Engine
   end
@@ -112,10 +108,6 @@ module Cms
 
     test "#engine_name for models from engine engine" do
       assert_equal BcmsWidgets::Engine.engine_name, path_builder(BcmsWidgets::ContentBlock).engine_name
-    end
-
-    test "#engine_name for classes that support PolymorphicSTI" do
-      assert_equal "cms", path_builder(PortletSubclass).engine_name
     end
 
     test "#engine_name for unnamespaced blocks" do

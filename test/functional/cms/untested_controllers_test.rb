@@ -85,46 +85,6 @@ module Cms
     end
   end
 
-  # execute_handler lets a request name a method to call on a portlet. The branch
-  # below is the guard that stops that being any method at all -- inherited, private
-  # or protected methods are refused. It is an authorization control, and it was at
-  # 0% coverage.
-  class PortletControllerTest < ActionController::TestCase
-    tests Cms::PortletController
-
-    include Cms::ControllerTestHelper
-
-    def setup
-      given_a_site_exists
-      login_as_cms_admin
-      @portlet = DynamicPortlet.create!(name: "Handler Portlet")
-    end
-
-    # Cms::Errors::AccessDenied is rescued by the controller stack and rendered as a
-    # 403, so these assert on the response rather than on a raised exception.
-    test "execute_handler refuses a method inherited from the portlet superclass" do
-      # ActiveRecord::Base#destroy reaches DynamicPortlet through Cms::Portlet, so a
-      # request naming it must be refused. This is why the guard exists: without it,
-      # POST /portlet/:id/destroy would delete the portlet.
-      assert Cms::Portlet.method_defined?('destroy'), "precondition"
-
-      post :execute_handler, params: {id: @portlet.id, handler: 'destroy'}
-
-      assert_response :forbidden
-      assert Cms::Portlet.exists?(@portlet.id), "the portlet must still be there"
-    end
-
-    test "execute_handler refuses a private method" do
-      # Kernel#puts is private on every object, so it stands in for the whole class of
-      # private methods a request must not be able to name.
-      assert DynamicPortlet.private_method_defined?('puts'), "precondition"
-
-      post :execute_handler, params: {id: @portlet.id, handler: 'puts'}
-
-      assert_response :forbidden
-    end
-  end
-
   # PageComponent is the object behind the inline page editor, and the class whose
   # save path produced the stale-lock_version cluster in stage B.1.
   class PageComponentsControllerTest < ActionController::TestCase

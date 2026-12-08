@@ -955,16 +955,16 @@ module Cms
     end
   end
 
-  class PortletsDontHaveDraftsTest < ActiveSupport::TestCase
+  class NonVersionedBlocksDontHaveDraftsTest < ActiveSupport::TestCase
 
-    def test_connectors_with_portlets_should_correctly_be_copied
+    def test_connectors_with_non_versioned_blocks_should_correctly_be_copied
       @page = create(:page, :section => root_section)
-      @portlet = TagCloudPortlet.create(:name => "Portlet", :connect_to_page_id => @page.id, :connect_to_container => "main")
+      @block = create(:non_versioned_block, :connect_to_page_id => @page.id, :connect_to_container => "main")
 
       # Check some assumptions.
-      assert_equal 2, @page.draft.version, "Verifying that adding a portlet correctly increments page version."
-      connectors = Cms::Connector.for_connectable(@portlet)
-      assert_equal 1, connectors.size, "This portlet should have only 1 connector."
+      assert_equal 2, @page.draft.version, "Verifying that adding a non-versioned block correctly increments page version."
+      connectors = Cms::Connector.for_connectable(@block)
+      assert_equal 1, connectors.size, "This block should have only 1 connector."
 
       # Verifies that an exception is not thrown while removing connectors
       @page.remove_connector(connectors[0])

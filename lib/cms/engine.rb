@@ -15,9 +15,6 @@ module Cms
     # Define configuration for the CKEditor
     config.cms.ckeditor = ActiveSupport::OrderedOptions.new
 
-    # Configuration for content types.
-    config.cms.content_types = ActiveSupport::OrderedOptions.new
-
     # Configuration for working on BrowserCMS core.
     # We want these configuration for generators.
     config.generators do |g|
@@ -83,9 +80,6 @@ module Cms
       # Define menu items to be added dynamically to the CMS Admin tab.
       app.config.cms.tools_menu = []
 
-      # Disable portlets so they don't appear in menus and can't be created. Existing portlets will not be deleted.
-      app.config.cms.content_types.blacklist = [:login_portlet, :forgot_password_portlet, :dynamic_portlet]
-
       # Initialization
       require 'cms/configure_simple_form'
       require 'cms/configure_simple_form_bootstrap'
@@ -109,10 +103,8 @@ module Cms
     initializer 'browsercms.add_load_paths', :after => 'action_controller.deprecated_routes' do |app|
 
       ActiveSupport::Dependencies.autoload_paths += %W( #{self.root}/vendor #{self.root}/app/mailers #{self.root}/app/helpers)
-      ActiveSupport::Dependencies.autoload_paths += %W( #{self.root}/app/controllers #{self.root}/app/models #{self.root}/app/portlets)
-      ActiveSupport::Dependencies.autoload_paths += %W( #{Rails.root}/app/portlets )
+      ActiveSupport::Dependencies.autoload_paths += %W( #{self.root}/app/controllers #{self.root}/app/models)
       ActiveSupport::Dependencies.autoload_paths += %W( #{Rails.root}/app/presenters )
-      ActiveSupport::Dependencies.autoload_paths += %W( #{Rails.root}/app/portlets/helpers )
       ActionController::Base.append_view_path DynamicView.base_path
       ActionController::Base.append_view_path %W( #{self.root}/app/views)
       require 'jdbc_adapter' if defined?(JRUBY_VERSION)

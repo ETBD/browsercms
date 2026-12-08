@@ -32,14 +32,6 @@ Given /^I am logged in as a Content Editor(| on the admin subdomain)$/ do |is_ad
   login_as('cmsadmin', 'cmsadmin', login_at)
 end
 
-Given /^there is a LoginPortlet on the homepage$/ do
-  cms_page = Cms::Page.with_path("/").first
-  portlet = LoginPortlet.create!(:name => "Login Portlet")
-  cms_page.add_content(portlet, :main)
-  cms_page.publish!
-end
-
-
 Then /^the homepage should exist$/ do
   cms_page = Cms::Page.with_path("/").first
   expect(cms_page).not_to be_nil
@@ -301,13 +293,6 @@ Then /^I should be returned to the Assets page for "([^"]*)"$/ do |content_type|
   asset_selector_button.has_content?(content_type)
 end
 
-Then /^I should see the login portlet form$/ do
- steps %Q{ Then I should see the following content:
-    | Login       |
-    | Password    |
-    | Remember me |
-  }
-end
 When /^the content should be published$/ do
   page_should_have_content 'Published'
 end

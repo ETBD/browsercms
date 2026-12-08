@@ -9,7 +9,6 @@
 //= require jquery.taglist
 //= require jquery.ui.all
 //= require cms/core_library
-//= require cms/content_types
 //= require cms/attachment_manager
 //= require cms/sitemap
 //= require bootstrap

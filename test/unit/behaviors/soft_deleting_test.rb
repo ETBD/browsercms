@@ -174,7 +174,7 @@ module Cms
     # and `Model.exists?` meaning "are there any rows at all" is ordinary usage.
     # soft_deleting.rb:56 redefines it as `exists?(id_or_conditions)` with the argument
     # **required**, so on every soft-deleting model in the engine -- Cms::Page,
-    # Cms::Portlet, Cms::Attachment, Cms::DynamicView and every content block --
+    # Cms::Attachment, Cms::DynamicView and every content block --
     # `Model.exists?` raises ArgumentError.
     #
     # Identical on 4.2 and 5.0. NOT caused by the upgrade.

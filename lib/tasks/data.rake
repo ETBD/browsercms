@@ -20,8 +20,7 @@ namespace :cms do
   end
 
   task "correct" => :environment do
-    ActiveRecord::Base.connection.execute("UPDATE portlets SET type = 'DynamicPortlet' where type != 'DynamicPortlet'")
-    ct = ["'CategoryType'", "'Category'", "'HtmlBlock'", "'Portlet'", "'FileBlock'", "'ImageBlock'", "'Tag'"].join(",")
+    ct = ["'CategoryType'", "'Category'", "'HtmlBlock'", "'FileBlock'", "'ImageBlock'", "'Tag'"].join(",")
     ActiveRecord::Base.connection.execute("DELETE FROM content_types where name not in (#{ct})")
     reset_root_user_password
   end

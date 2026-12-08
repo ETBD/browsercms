@@ -48,10 +48,9 @@ module Cms
         subclasses = ObjectSpace.each_object(::Class).select do |klass|
           klass < Cms::Concerns::HasContentType::InstanceMethods
         end
-        subclasses << Cms::Portlet
         subclasses.uniq! { |k| k.name } # filter duplicate classes
         subclasses.map do |klass|
-          unless klass < Cms::Portlet || klass.name.nil?
+          unless klass.name.nil?
             Cms::ContentType.new(name: klass.name)
           end
         end.compact.sort { |a, b| a.name <=> b.name }
@@ -106,12 +105,6 @@ module Cms
         raise "Couldn't find ContentType for '#{key}'. Checked for classes Cms::#{class_name} and #{class_name}."
       end
       klass.content_type
-    end
-
-    # Returns a list of column names and values for this content type which are allowed be orderable.
-    def orderable_attributes
-      attribute_names = model_class.new.attribute_names
-      attribute_names -= ["id", "version", "lock_version", "created_by_id", "updated_by_id"]
     end
 
     # @deprecated
@@ -174,17 +167,6 @@ module Cms
     def content_block_type
       n = name.starts_with?("Cms::") ? name.demodulize : name
       n.pluralize.underscore
-    end
-
-    # This is used for situations where you want different to use a type for the list page
-    # This is true for portlets, where you don't want to list all portlets of a given type,
-    # You want to list all portlets
-    def content_block_type_for_list
-      if model_class.respond_to?(:content_block_type_for_list)
-        model_class.content_block_type_for_list
-      else
-        content_block_type
-      end
     end
 
   end

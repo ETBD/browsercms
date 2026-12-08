@@ -124,12 +124,12 @@ class ConnectorTest < ActiveSupport::TestCase
 
   def test_connector_should_copy_even_if_connectable_doesnt_have_drafts
     @page = create(:page)
-    @block = Cms::Portlet.create!(:name => "Stuff")
+    @block = create(:non_versioned_block, :name => "Stuff")
 
     conn = Cms::Connector.new
     conn.connectable = @block
 
-    assert_equal false, @block.respond_to?(:draft), "Check assumption that portlets do not respond to draft method."
+    assert_equal false, @block.respond_to?(:draft), "Check assumption that non-versioned blocks do not respond to draft method."
     assert_equal true, conn.should_be_copied?, "Should not copy when latest draft is deleted."
 
   end

@@ -21,11 +21,6 @@ module Cms
       assert block.persisted?
     end
 
-    test "#create_dynamic_portlet" do
-      portlet = create_dynamic_portlet(:a, name: "Bravo")
-      assert_equal "Bravo", portlet.name
-    end
-
     test "#create_string" do
       error = assert_raise RuntimeError do
         create_string(:a, name: "Charlie")

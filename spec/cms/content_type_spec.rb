@@ -116,7 +116,6 @@ describe Cms::ContentType do
       user_gen.collect { |ct| ct.name }.wont_include("Cms::Tag")
       user_gen.collect { |ct| ct.name }.wont_include("Cms::ImageBlock")
       user_gen.collect { |ct| ct.name }.wont_include("Cms::FileBlock")
-      user_gen.collect { |ct| ct.name }.wont_include("Cms::Portlet")
     end
   end
 
@@ -132,12 +131,6 @@ describe Cms::ContentType do
       content_type_names.wont_include 'Cms::Link'
     end
 
-    it "should exclude descendants of portlets" do
-      given_login_portlet_has_been_loaded_as_constant_by_rails
-      content_type_names.wont_include "LoginPortlet"
-      content_type_names.must_include "Cms::Portlet"
-
-    end
     it "should return all available content types" do
       types = Cms::ContentType.available
       types.first.class.must_equal Cms::ContentType
@@ -153,11 +146,6 @@ describe Cms::ContentType do
 
   def content_type_names
     @types ||= Cms::ContentType.available.map { |t| t.name }
-  end
-
-  # Support
-  def given_login_portlet_has_been_loaded_as_constant_by_rails
-    LoginPortlet
   end
 end
 
