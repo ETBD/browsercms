@@ -18,7 +18,7 @@ Given /^a public page exists$/ do
 end
 
 When /^the page's template displays ":name" from the route$/ do
-  use_template_for_last_page("Hello <%= @name %>")
+  use_page_route_template
 end
 
 When /^a page route with the pattern "([^"]*)" exists$/ do |pattern|
@@ -28,12 +28,11 @@ end
 Given /^there is a dynamic page that looks up content by date$/ do
   @last_page = create(:public_page)
 
-  use_template_for_last_page("<%= @result %>")
+  use_page_route_template
 end
 
-def use_template_for_last_page(body)
-  template = create(:page_template, :body => body)
-  @last_page.update_attributes!(:template_file_name => "#{template.name}.html.erb")
+def use_page_route_template
+  @last_page.update_attributes!(:template_file_name => "page_route.html.erb")
   @last_page.publish!
 end
 

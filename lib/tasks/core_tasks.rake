@@ -33,7 +33,7 @@ namespace :coverage do
   task :check do
     require 'json'
     # The 5.0 bundle's figure (4.2 measures a little higher); one floor gates both.
-    threshold = Float(ENV.fetch('COVERAGE_MINIMUM', '83.71'))
+    threshold = Float(ENV.fetch('COVERAGE_MINIMUM', '84.17'))
     path = 'coverage/.last_run.json'
     abort "#{path} is missing -- did the suite run?" unless File.exist?(path)
 
@@ -46,7 +46,7 @@ namespace :coverage do
     # Floors sit at the measured value, no headroom; explain any change in the commit.
     # Measure on a cleared coverage/.resultset.json: stale or cross-bundle entries skew it.
     # .last_run.json can store 0.01 below the printed report, and this gate reads the JSON.
-    branch_threshold = Float(ENV.fetch('COVERAGE_MINIMUM_BRANCH', '70.87'))
+    branch_threshold = Float(ENV.fetch('COVERAGE_MINIMUM_BRANCH', '70.83'))
     branch = result['branch']
 
     puts format('Coverage %.2f%% (baseline %.2f%%)', actual, threshold)

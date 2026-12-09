@@ -56,7 +56,6 @@ class Browsercms400 < ActiveRecord::Migration
     end
 
     add_devise_users
-    remove_reset_password_portlet
     add_external_users
   end
 
@@ -70,10 +69,6 @@ class Browsercms400 < ActiveRecord::Migration
       t.column :source, :string
       t.text :external_data
     end
-  end
-
-  def remove_reset_password_portlet
-    Cms::Portlet.connection.execute("UPDATE cms_portlets SET type = 'DeprecatedPlaceholder' WHERE type = 'ResetPasswordPortlet'")
   end
 
   def add_devise_users
