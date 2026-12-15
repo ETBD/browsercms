@@ -19,10 +19,6 @@ class ContentBlockTest < ActiveSupport::TestCase
     refute valid.update_attributes(name: nil)
   end
 
-  test "portlet" do
-    assert_equal :core, Cms::Portlet.content_module
-  end
-
   def test_publishing
     assert_equal "Draft", @block.status_name
     assert !@block.published?
@@ -311,7 +307,7 @@ class NonVersionedContentBlockConnectedToAPageTest < ActiveSupport::TestCase
   def test_editing_connected_to_an_unpublished_page
     page_version_count = Cms::Page::Version.count
 
-    assert_equal "Dynamic Portlet '#{@block.name}' was added to the 'main' container", @page.draft.version_comment
+    assert_equal "Unversioned Block '#{@block.name}' was added to the 'main' container", @page.draft.version_comment
     assert !@page.published?
 
     assert @block.update_attributes(:name => "something different")

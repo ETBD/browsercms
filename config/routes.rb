@@ -39,11 +39,6 @@ Cms::Engine.routes.draw do
   end
   resources :links
 
-  resources :content_types, only: [] do
-    collection do
-      post :index
-    end
-  end
   resources :pages do
     member do
       put :archive
@@ -83,8 +78,6 @@ Cms::Engine.routes.draw do
   resources :attachments, :only => [:show, :create, :destroy]
 
   content_blocks :html_blocks
-  content_blocks :portlets
-  post '/portlet/:id/:handler', :to => "portlet#execute_handler", :as => "portlet_handler"
 
   content_blocks :file_blocks
   content_blocks :image_blocks

@@ -97,12 +97,8 @@ FactoryBot.define do
     m.cms_access { true }
   end
 
-  factory :portlet, :class => DynamicPortlet do |m|
-    m.name { "Sample Portlet" }
-  end
-
-# Portlets happen to be Non-versioned right now, but this abstracts that in case it changes later.
-  factory :non_versioned_block, :parent => :portlet do |m|
+  factory :non_versioned_block, :class => Dummy::UnversionedBlock do |m|
+    m.name { "Sample Non-Versioned Block" }
   end
 
   factory :html_block, :class => Cms::HtmlBlock do |m|
@@ -259,19 +255,6 @@ FactoryBot.define do
       end
       user.groups << group
     }
-  end
-
-  # This is just for CMS testing
-  factory :portlet_with_helper, :class => UsesHelperPortlet do |portlet|
-    transient do
-      page_path { "/random" }
-    end
-    portlet.name { "ProductCatalog" }
-    portlet.after(:create) do |content, evaluator|
-      page = FactoryBot.create(:public_page, path: evaluator.page_path)
-      page.add_content(content)
-      page.publish!
-    end
   end
 
   factory :product, :class => Dummy::Product do |product|

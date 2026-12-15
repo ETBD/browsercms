@@ -30,9 +30,5 @@ module Cms
     test ".supports_inline_editing?" do
       assert @block.supports_inline_editing?
     end
-
-    test ".supports_inline_editing? shouldn't be true for portlet subclasses'" do
-      refute LoginPortlet.new.supports_inline_editing?
-    end
   end
 end

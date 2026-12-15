@@ -215,41 +215,14 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
     assert offenders.empty?, "behavior-injected belongs_to missing required: false: #{offenders.join(', ')}"
   end
 
-  # versioning.rb:115 and dynamic_attributes.rb:168 declare belongs_to dynamically, so
-  # `grep -rn "required: false" app/ lib/` finds them in a shape no criterion expects.
-  # Assert them through the reflection instead, which is the only place they are visible.
+  # versioning.rb:115 declares belongs_to dynamically, so
+  # `grep -rn "required: false" app/ lib/` finds it in a shape no criterion expects.
+  # Assert it through the reflection instead, which is the only place it is visible.
   test "the versioning behavior's version-to-parent association declares required: false" do
     reflection = Cms::HtmlBlock::Version.reflect_on_association(:html_block)
     assert reflection, "Cms::HtmlBlock::Version should belong_to :html_block"
     assert optional_declared?(reflection),
            "versioning.rb:115 must pass required: false into version_class.belongs_to"
-  end
-
-  # dynamic_attributes.rb:171 is the second dynamic declaration, and the one with the
-  # wider blast radius of the two.
-  #
-  # `has_dynamic_attributes` is called from Cms::Portlet.inherited (portlet.rb:37), so
-  # it runs again for every portlet subclass -- and each run does
-  # `attribute_class.class_eval { belongs_to base_class, ... }` against the SAME
-  # CmsPortletAttribute class. So CmsPortletAttribute accumulates one belongs_to per
-  # portlet type: four here, and one more for every portlet a downstream project
-  # defines. A missing `required: false` would not fail on one model; it would fail on
-  # whichever portlet the consuming app happened to write.
-  #
-  # Asserted over the reflections rather than by name, because the names are derived
-  # from subclass names that do not exist in this repo.
-  test "the dynamic-attributes behavior injects required: false for every portlet type" do
-    reflections = CmsPortletAttribute.reflect_on_all_associations(:belongs_to)
-
-    assert reflections.any?,
-           "CmsPortletAttribute has no belongs_to at all -- has_dynamic_attributes did " +
-           "not run, and this test is asserting nothing"
-
-    offenders = reflections.reject { |r| optional_declared?(r) }
-    assert offenders.empty?,
-           "dynamic_attributes.rb:171 must pass required: false into the injected " +
-           "belongs_to. Without it, a host app on load_defaults 5.0 cannot save a " +
-           "portlet attribute before its portlet: " + offenders.map(&:name).join(', ')
   end
 
   # The count, as a tripwire rather than as the enumeration itself.
@@ -260,17 +233,18 @@ class BelongsToOptionalityTest < ActiveSupport::TestCase
   # one number is a cheap and useful thing to preserve. This is that number.
   #
   # It was 29 until the Forms subsystem was removed, which took Cms::FormEntry#form and
-  # Cms::FormField#form out of AUDIT along with their classes.
+  # Cms::FormField#form out of AUDIT along with their classes. It was 27 until portlets
+  # were removed, which took the belongs_to that dynamic_attributes.rb injected.
   #
   # If it fails, a declaration was added or removed. Update AUDIT/BEHAVIOR_AUDIT with a
   # verdict for it first, then update this number -- not the other way round.
-  test "the audit still covers 27 belongs_to declarations" do
+  test "the audit still covers 26 belongs_to declarations" do
     literal = AUDIT.size                 # one entry per declaration on a named class
     injected = BEHAVIOR_AUDIT.size       # userstamping x2, categorizing x1
-    dynamic = 2                          # versioning.rb:115, dynamic_attributes.rb:171
+    dynamic = 1                          # versioning.rb:115
 
-    assert_equal 27, literal + injected + dynamic,
-                 "expected 27 audited belongs_to declarations, got " +
+    assert_equal 26, literal + injected + dynamic,
+                 "expected 26 audited belongs_to declarations, got " +
                  "#{literal} literal + #{injected} behavior-injected + #{dynamic} dynamic"
   end
 

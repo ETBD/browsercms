@@ -85,19 +85,6 @@ create_html_block(:about_us, :name => "About Us", :content => "We are super fant
 
 pages(:about).create_connector(html_blocks(:about_us), "main")
 
-create_dynamic_portlet(:recently_updated_pages,
-                       :name => 'Recently Updated Pages',
-                       :code => "@pages = Cms::Page.all(:order => 'updated_at desc', :limit => 3)",
-                       :template => <<-TEMPLATE
-<h2>Recent Updates</h2>
-<ul>
-  <% @pages.each do |page| %><li>
-    <%= page.name %>
-  </li><% end %>
-</ul>
-TEMPLATE
-)
-
 # Publish all Pages
 Cms::Page.all.each { |p| p.publish! }
 Cms::Link.all.each { |l| l.publish! }

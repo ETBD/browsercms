@@ -17,10 +17,8 @@ Given /^a public page exists$/ do
   @last_page = create(:public_page)
 end
 
-When /^there is a portlet that displays ":name" from the route$/ do
-  @portlet = create(:portlet, :template=>"Hello <%= @name %>")
-  @last_page.add_content(@portlet)
-  @last_page.publish!
+When /^the page's template displays ":name" from the route$/ do
+  use_page_route_template
 end
 
 When /^a page route with the pattern "([^"]*)" exists$/ do |pattern|
@@ -30,11 +28,11 @@ end
 Given /^there is a dynamic page that looks up content by date$/ do
   @last_page = create(:public_page)
 
-  template = <<ERB
-  <%= @result %>
-ERB
-  @portlet = create(:portlet, :template=>template)
-  @last_page.add_content(@portlet)
+  use_page_route_template
+end
+
+def use_page_route_template
+  @last_page.update_attributes!(:template_file_name => "page_route.html.erb")
   @last_page.publish!
 end
 

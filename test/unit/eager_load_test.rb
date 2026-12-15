@@ -44,21 +44,7 @@ class EagerLoadTest < ActiveSupport::TestCase
   #
   # Do not add to this list to make a test pass. Adding an entry means committing a
   # file that will stop the application booting on Rails 6.
-  KNOWN_ZEITWERK_MISMATCHES = {
-    # Root is app/portlets, so the path implies Helpers::Cms::ListPortletHelper.
-    # The file actually defines a bare top-level `ListPortletHelper` -- it is
-    # missing BOTH the Helpers:: segment and the Cms:: segment, and
-    # `Cms::ListPortletHelper` does not resolve either.
-    #
-    # It works today because portlet helpers are resolved by Rails' helper lookup
-    # at render time rather than by constant autoloading. Zeitwerk does not care
-    # how it is reached; it validates the mapping at boot.
-    #
-    # Fix at 6.0 by one of: moving the file to app/helpers/cms/, renaming the
-    # constant to match the path, or registering app/portlets/helpers as its own
-    # autoload root the way engine.rb:116 already does for the host application.
-    'Helpers::Cms::ListPortletHelper' => 'app/portlets/helpers/cms/list_portlet_helper.rb',
-  }.freeze
+  KNOWN_ZEITWERK_MISMATCHES = {}.freeze
 
   # Guards the guard. If eager_load_paths ever stops including the engine's own
   # app directories, the sweep below would check almost nothing and still pass.
@@ -82,7 +68,7 @@ class EagerLoadTest < ActiveSupport::TestCase
 
   test "the engine contributes its app directories to eager loading" do
     roots = engine_roots
-    %w[app/controllers app/models app/portlets app/helpers].each do |expected|
+    %w[app/controllers app/models app/helpers].each do |expected|
       assert roots.any? { |r| r.end_with?(expected) },
              "#{expected} is not in the engine's eager_load_paths, so nothing in it " +
              "is loaded at boot and the sweep below cannot see it. Roots: #{roots.inspect}"
@@ -135,7 +121,7 @@ class EagerLoadTest < ActiveSupport::TestCase
     Rails.application.eager_load!
 
     %w[
-      Cms::Page Cms::Section Cms::HtmlBlock Cms::Portlet Cms::User Cms::Group
+      Cms::Page Cms::Section Cms::HtmlBlock Cms::User Cms::Group
       Cms::Attachment Cms::Category Cms::Connector Cms::SectionNode Cms::Task
       Cms::PageRoute Cms::ContentType Cms::Engine
     ].each do |name|
