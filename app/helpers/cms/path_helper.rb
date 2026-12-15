@@ -37,17 +37,6 @@ module Cms
       polymorphic_path(engine_aware_path(content_type.model_class), filtered_params)
     end
 
-    def link_to_usages(block)
-      count = block.connected_pages.count
-      if count > 0
-        path = [engine_for(block), :usages, block]
-        link_to count, path, :id => block.id, :block_type => block.content_block_type
-      else
-        count
-      end
-    end
-
-
     # Returns the route proxy (aka engine) for a given resource, which can then have named paths called on it.
     #  I.e. engine(@block).polymorphic_path([@block, :preview])
     #
