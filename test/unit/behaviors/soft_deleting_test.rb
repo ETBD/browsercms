@@ -177,7 +177,7 @@ module Cms
         Cms::HtmlBlock.exists?(@kept.id)
       end
 
-      assert sql.any? { |q| q =~ /LIMIT 1/i }, "expected a LIMIT 1 query, got: #{sql.inspect}"
+      assert sql.any? { |q| q =~ /LIMIT (1|\$\d+)/i }, "expected a LIMIT 1 query, got: #{sql.inspect}"
       refute sql.any? { |q| q =~ /COUNT\(/i }, "expected no COUNT query, got: #{sql.inspect}"
     end
   end
