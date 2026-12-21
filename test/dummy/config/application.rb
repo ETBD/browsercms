@@ -59,9 +59,6 @@ module Dummy
     # Version of your assets, change this if you want to expire all your assets
     config.assets.version = '1.0'
 
-    # Renable for testing
-    config.cms.content_types.blacklist -= [:login_portlet]
-
     # Verify that default content templates can be overridden.
     config.cms.templates['dummy/product'] = 'product'
     config.cms.templates['cms/sites/sessions_controller'] = :subpage

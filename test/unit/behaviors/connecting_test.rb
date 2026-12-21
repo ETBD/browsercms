@@ -48,9 +48,9 @@ class ConnectingTest < ActiveSupport::TestCase
 
 
   test "connected_pages should return all pages connected to a nonversioned block " do
-    @portlet = create(:portlet)
-    @page.create_connector(@portlet, "main")
+    @block = create(:non_versioned_block)
+    @page.create_connector(@block, "main")
     @page.publish!
-    assert_equal [@page], @portlet.connected_pages
+    assert_equal [@page], @block.connected_pages
   end
 end

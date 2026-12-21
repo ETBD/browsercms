@@ -22,10 +22,10 @@ require 'test_helper'
 # These pin 4.2 and pass on the Gemfile bundle unchanged.
 module Cms
   # content_block_controller.rb:138. `versions` answers 501 for a content type that is
-  # not versioned. Measured: Cms::Category, Cms::Tag, Cms::CategoryType and
-  # Cms::Portlet all report `versioned? == false`, all have a registered ContentType,
-  # and all have a ContentBlockController subclass -- so the branch is reachable
-  # through four routed controllers and had never been taken by a test.
+  # not versioned. Measured: Cms::Category, Cms::Tag and Cms::CategoryType all
+  # report `versioned? == false`, all have a registered ContentType, and all have a
+  # ContentBlockController subclass -- so the branch is reachable through three
+  # routed controllers and had never been taken by a test.
   class NotVersionedVersionsBranchTest < ActionController::TestCase
     tests Cms::CategoriesController
     include Cms::ControllerTestHelper

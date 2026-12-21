@@ -25,7 +25,7 @@ module Cms
 
           has_many :connectors, :as => :connectable, :class_name => 'Cms::Connector'
 
-          attr_accessor :updated_by_page
+          attr_accessor :updated_by_page, :skip_callbacks
 
           after_create :connect_to_page
           after_save :update_connected_pages, :unless => :skip_callbacks

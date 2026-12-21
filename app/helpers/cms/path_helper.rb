@@ -37,26 +37,6 @@ module Cms
       polymorphic_path(engine_aware_path(content_type.model_class), filtered_params)
     end
 
-    def link_to_usages(block)
-      count = block.connected_pages.count
-      if count > 0
-        # Would love a cleaner solution to this problem, see http://stackoverflow.com/questions/702728
-        path = if Portlet === block
-                 usages_portlet_path(block)
-               else
-                 p = []
-                 p << engine_for(block)
-                 p << :usages
-                 p << block
-                 p
-               end
-        link_to count, path, :id => block.id, :block_type => block.content_block_type
-      else
-        count
-      end
-    end
-
-
     # Returns the route proxy (aka engine) for a given resource, which can then have named paths called on it.
     #  I.e. engine(@block).polymorphic_path([@block, :preview])
     #
@@ -80,7 +60,7 @@ module Cms
     #
     # This will work whether the block is:
     #   1. A block in a project (namespaced to the project) (i.e. Dummy::Product)
-    #   2. A core CMS block (i.e. Cms::Portlet)
+    #   2. A core CMS block (i.e. Cms::HtmlBlock)
     #   3. A block in a module (i.e. BcmsNews::NewsArticle)
     # e.g.
     #   engine_aware_path(Dummy::Product.find(1)) => /dummy/products/1

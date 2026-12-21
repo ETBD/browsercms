@@ -6,6 +6,7 @@ Dummy::Application.routes.draw do
   get "custom-page", :to=>"content_page#custom_page"
   namespace :dummy do content_blocks :catalogs end
   namespace :dummy do content_blocks :sample_blocks end
+  namespace :dummy do content_blocks :unversioned_blocks end
 
   # For testing Acts::As::Page
   get "/__test__", :to => "cms/content#show_page_route"

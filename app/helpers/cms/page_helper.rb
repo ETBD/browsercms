@@ -144,17 +144,6 @@ module Cms
       content_tag(:ul, "\n  #{items.join("\n \/ ")}\n".html_safe, :class => "breadcrumbs")
     end
 
-    def render_portlet(name)
-      portlets = Portlet.all(:conditions => ["name = ?", name.to_s])
-      if portlets.size > 1
-        edit_mode? ? "ERROR: Multiple Portlets with name '#{name}'" : nil
-      elsif portlets.empty?
-        edit_mode? ? "ERROR: No Portlet with name '#{name}'" : nil
-      else
-        render_connectable(portlets.first)
-      end
-    end
-
     # Determines if the current_user is able to do specific permissions.
     def able_to?(*perms, &block)
       block.call if current_user.able_to?(*perms)

@@ -25,16 +25,3 @@ Cms.User.current = function(handler) {
   });
 };
 
-// Default Handler for login portlet. Hide the form, show 'Hello $first_name'
-jQuery(function($){
-  if ($('.login-portlet').exists()) {
-    Cms.User.current({
-        authenticated: function(user) {
-          $('.authenticated').show().find('.first-name').html(user.first_name);
-          $('.guest').hide();
-        }
-      }
-    );
-  }
-});
-
