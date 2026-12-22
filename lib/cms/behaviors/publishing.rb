@@ -100,9 +100,6 @@ module Cms
         # @return [Boolean] true if there was a draft record that was published, false otherwise.
         def publish
           publish!
-        rescue Exception => e
-          logger.warn("Could not publish, #{e.class}: #{e.message}\n#{e.backtrace.join("\n")}")
-          false
         end
 
         # Saves a draft copy of this content item. This will create a new record in the _versions table for this item, but
@@ -142,9 +139,9 @@ module Cms
               else
                 # `quote_value` was `quote_value(value, column)` on 4.2 and lost the
                 # second parameter by 5.0, so this one-argument call raised
-                # ArgumentError on 4.2 -- and `publish` (above) rescues Exception and
-                # returns false, so publishing a non-versioned record silently did
-                # nothing on the bundle that ships today. `connection.quote` takes one
+                # ArgumentError on 4.2 -- and `publish` (above) used to rescue Exception
+                # and return false, so publishing a non-versioned record silently did
+                # nothing for years. `connection.quote` takes one
                 # argument on both. See docs/rails-upgrade/phase-4-report.md, B.4.
                 #
                 # No model in this engine is publishable-but-not-versioned, so this
