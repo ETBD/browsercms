@@ -10,10 +10,11 @@ require 'test_helper'
 #
 #   1. Nothing about it is checked by Rails' own tests, and a Rails change to
 #      quoting, `update_column`, or `unscoped` lands here silently.
-#   2. `publish` (publishing.rb:101) wraps it in `rescue Exception => e; false`, so
-#      when it breaks it does not raise -- it returns false and logs.
+#   2. `publish` (publishing.rb:101) used to wrap it in `rescue Exception => e; false`,
+#      so when it broke it did not raise -- it returned false and logged. BCMS-3
+#      removed that rescue; the tests at the end of this file pin that it raises.
 #
-# Point 2 is not hypothetical. Stage B.4 found `publish!` calling
+# Point 2 was not hypothetical. Stage B.4 found `publish!` calling
 # `self.class.quote_value(id)` with one argument against 4.2's two-parameter
 # `quote_value`. It raised ArgumentError on every call, `publish` swallowed it, and
 # publishing a non-versioned record **silently did nothing for years**. The test that
@@ -142,9 +143,7 @@ class PublishingSqlTest < ActiveSupport::TestCase
     assert_equal true, NonversionedPublishable.find(record.id).publish!
 
     assert published_in_db?(NonversionedPublishable, record.id),
-           "the hand-built UPDATE at publishing.rb:159-164 did not land. Check whether " +
-           "`publish`'s `rescue Exception` is hiding an error from it -- that is " +
-           "exactly how B.4 stayed hidden."
+           "the hand-built UPDATE at publishing.rb:159-164 did not land."
   end
 
   # The WHERE clause of that UPDATE is assembled by string interpolation. A record
@@ -162,41 +161,42 @@ class PublishingSqlTest < ActiveSupport::TestCase
   end
 
   # ---------------------------------------------------------------------------
-  # CHARACTERIZATION: `publish` swallows everything, including programming errors.
-  #
-  # publishing.rb:101-106:
-  #
-  #     def publish
-  #       publish!
-  #     rescue Exception => e
-  #       logger.warn(...)
-  #       false
-  #     end
-  #
-  # `rescue Exception` catches NoMethodError, ArgumentError, TypeError -- every bug
-  # class as well as every legitimate failure. That is the mechanism, not a
-  # contributing factor, by which B.4's ArgumentError survived years of green builds:
-  # the call site is `publish_if_needed` -> `publish`, so nothing ever raised.
-  #
-  # NOT FIXED. Narrowing this to StandardError, or letting it raise, changes what
-  # happens on every save of every content type in the engine, on 4.2 as much as 5.0.
-  # That is a product decision about failure handling, not an upgrade one -- the same
-  # line D6 drew.
-  #
-  # This pins the current behaviour so the next person who finds a swallowed bug can
-  # see that the swallowing is known and deliberate rather than rediscovering it.
-  # When it is narrowed, this test fails: that is the signal to rewrite it, not to
-  # widen the rescue again.
+  # `publish` used to `rescue Exception` and return false, which is how B.4's
+  # ArgumentError stayed hidden for years (BCMS-3). Every path into `publish`
+  # must now let an error out: a direct call, the publish on save, and the
+  # cascade from a page to the blocks connected to it.
   # ---------------------------------------------------------------------------
-  test "CHARACTERIZATION: publish returns false instead of raising a programming error" do
+  test "publish raises a programming error from publish!" do
     block = Cms::HtmlBlock.create!(name: "v1", content: "first", publish_on_save: false)
     block.stubs(:publish!).raises(NoMethodError, "undefined method `quote_value'")
 
-    assert_equal false, block.publish,
-                 "publish swallowed a NoMethodError and reported a normal failure. " +
-                 "This is the shape of every bug this method has ever hidden."
-    refute published_in_db?(Cms::HtmlBlock, block.id),
-           "and nothing was published, with no error reaching the caller"
+    assert_raises(NoMethodError) { block.publish }
+    refute published_in_db?(Cms::HtmlBlock, block.id)
+  end
+
+  test "save raises when publishing on save fails, and rolls back the draft" do
+    block = Cms::HtmlBlock.create!(name: "v1", content: "first")
+    Cms::HtmlBlock.any_instance.stubs(:publish!).raises(ArgumentError, "wrong number of arguments")
+
+    editing = Cms::HtmlBlock.find(block.id)
+    editing.content = "second"
+    assert_raises(ArgumentError) { editing.save }
+
+    assert_equal 1, Cms::HtmlBlock.find(block.id).draft.version,
+                 "the draft saved before the failed publish should be rolled back with it"
+  end
+
+  test "publishing a page raises when a connected block fails to publish" do
+    page = create(:page, section: root_section, publish_on_save: true)
+    create(:html_block, connect_to_page_id: page.id, connect_to_container: "main")
+    page = Cms::Page.find(page.id)
+    assert page.draft?, "precondition: connecting the block left an unpublished page draft"
+
+    Cms::HtmlBlock.any_instance.stubs(:publish!).raises(NoMethodError, "boom")
+
+    assert_raises(NoMethodError) { page.publish! }
+    assert Cms::Page.find(page.id).draft?,
+           "the page publish should be rolled back with the block's"
   end
 
   test "publish! on a new record warns and publishes nothing" do
