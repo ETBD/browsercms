@@ -1,46 +1,5 @@
 require 'test_helper'
 
-# Phase 4, stage H -- work item 4.7 / Tier B B7.
-# Docs: docs/rails-upgrade/phase-4-implementation-plan.md
-#
-# WHY THIS FILE EXISTS
-#
-# `publish!` (publishing.rb:118) is the one place in the engine that writes content
-# state with hand-built SQL rather than through ActiveRecord. Two consequences:
-#
-#   1. Nothing about it is checked by Rails' own tests, and a Rails change to
-#      quoting, `update_column`, or `unscoped` lands here silently.
-#   2. `publish` (publishing.rb:101) used to wrap it in `rescue Exception => e; false`,
-#      so when it broke it did not raise -- it returned false and logged. BCMS-3
-#      removed that rescue; the tests at the end of this file pin that it raises.
-#
-# Point 2 was not hypothetical. Stage B.4 found `publish!` calling
-# `self.class.quote_value(id)` with one argument against 4.2's two-parameter
-# `quote_value`. It raised ArgumentError on every call, `publish` swallowed it, and
-# publishing a non-versioned record **silently did nothing for years**. The test that
-# should have caught it had been edited to agree with the bug
-# (publishable_test.rb#test_publish_on_save, now inverted back).
-#
-# So B7 asks for the one thing that would have caught it: assert what is **in the
-# database** after publishing, read back through a fresh query rather than from the
-# in-memory object. That distinction is the whole point here -- `publish!` sets
-# `self.published = true` in memory at publishing.rb:169 **whatever the SQL did**, so
-# an assertion on the object under test passes against a completely broken write.
-#
-# WHAT IS DELIBERATELY NOT ASSERTED
-#
-# The API shape. publishing.rb:161 still calls `connection.quote(value, column)`,
-# whose two-argument form is deprecated at 5.0 and removed at 5.1 (Tier B, B7). These
-# tests assert the row that comes out, not the call that produced it, so they survive
-# that removal and will fail if -- and only if -- the fix for it is wrong.
-
-# The engine has no publishable-but-not-versioned model, which is exactly why the
-# branch at publishing.rb:142-166 went unexercised long enough for B.4 to hide in it.
-# Downstream projects do define them. This is the only way to reach that branch.
-#
-# Defined at top level rather than under `Cms`, deliberately: namespaces_test.rb
-# enumerates every constant in that namespace at load time and would adopt a test-only
-# model as engine surface.
 ActiveRecord::Base.connection.instance_eval do
   drop_table(:nonversioned_publishables) if table_exists?(:nonversioned_publishables)
   create_table(:nonversioned_publishables) do |t|
@@ -131,11 +90,6 @@ class PublishingSqlTest < ActiveSupport::TestCase
                  "a no-op publish must not touch the row"
   end
 
-  # ---------------------------------------------------------------------------
-  # The non-versioned branch (publishing.rb:142-166) -- the hand-built UPDATE, and
-  # the branch B.4's defect lived in
-  # ---------------------------------------------------------------------------
-
   test "publish! flips published in the database for a non-versioned record" do
     record = NonversionedPublishable.create!(name: "A", publish_on_save: false)
     refute published_in_db?(NonversionedPublishable, record.id), "precondition"
@@ -160,12 +114,6 @@ class PublishingSqlTest < ActiveSupport::TestCase
            "the interpolated WHERE published more than it was asked to"
   end
 
-  # ---------------------------------------------------------------------------
-  # `publish` used to `rescue Exception` and return false, which is how B.4's
-  # ArgumentError stayed hidden for years (BCMS-3). Every path into `publish`
-  # must now let an error out: a direct call, the publish on save, and the
-  # cascade from a page to the blocks connected to it.
-  # ---------------------------------------------------------------------------
   test "publish raises a programming error from publish!" do
     block = Cms::HtmlBlock.create!(name: "v1", content: "first", publish_on_save: false)
     block.stubs(:publish!).raises(NoMethodError, "undefined method `quote_value'")
