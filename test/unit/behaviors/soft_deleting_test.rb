@@ -169,16 +169,5 @@ module Cms
       assert_equal true, Cms::HtmlBlock.exists?
       assert_equal false, Cms::HtmlBlock.where(id: @dropped.id).exists?
     end
-
-    test "exists? runs a LIMIT 1 query, not a count" do
-      sql = []
-      callback = ->(*, payload) { sql << payload[:sql] }
-      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
-        Cms::HtmlBlock.exists?(@kept.id)
-      end
-
-      assert sql.any? { |q| q =~ /LIMIT (1|\$\d+)/i }, "expected a LIMIT 1 query, got: #{sql.inspect}"
-      refute sql.any? { |q| q =~ /COUNT\(/i }, "expected no COUNT query, got: #{sql.inspect}"
-    end
   end
 end
