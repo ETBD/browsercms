@@ -43,8 +43,8 @@ Phase 4 was scoped to write characterization tests: pin what the code does *toda
 | `Cms::ToolbarController` is routed but can never render | F | **yes** |
 | Every version saved through the CMS is commented with the whole record | G | **yes** |
 | `Model.exists?` with no arguments raises on every soft-deleting model | H | **yes** |
-| `read_attribute` returns **nil** on every portlet instead of raising | H | **yes** |
-| `nonversioned_class` raises `FrozenError` in the only case it exists for | H | **yes** |
+| `read_attribute` returns **nil** on every portlet instead of raising ✅ *moot as of BCMS-7 — dynamic attributes removed* | H | **yes** |
+| `nonversioned_class` raises `FrozenError` in the only case it exists for ✅ *moot as of BCMS-7 — dynamic attributes removed* | H | **yes** |
 | `move_to_position`'s rescue cannot report either lookup failure | I | **yes** |
 | `form_fields_controller#update` cannot fail at all ✅ *moot as of CMS-434 — controller removed* | I | **yes** |
 | `Cms::Section#pages` returned rows in arbitrary order | I | **yes** |
@@ -74,9 +74,9 @@ That is the finding worth carrying out of this phase: **the dual-boot suite is n
 | `version_comment` names every field on the CMS edit path | The one-word fix also switches on a skip-save branch that has never run in any released version |
 | ~~`publish` swallows `Exception`, including programming errors~~ **— fixed by BCMS-3** | Narrowing it changes every save of every content type. ✅ **Answered in BCMS-3: let it raise.** Narrowing to `StandardError` would not have caught B.4's `ArgumentError` |
 | `Model.exists?` with no arguments raises | The override also answers with `count > 0` rather than `LIMIT 1`; "fixing" the signature commits every caller to a full count |
-| `read_attribute` private and answering nil on portlets | Changes the public surface of every portlet class in every installation |
-| `respond_to?` disagrees with `method_missing` | A correct `respond_to_missing?` would have to return true for every name |
-| `nonversioned_class` raises `FrozenError` | Unreachable in this engine; the repair enables a path that has never run anywhere |
+| ~~`read_attribute` private and answering nil on portlets~~ **— removed by BCMS-7** | Changes the public surface of every portlet class in every installation. ✅ **Answered in BCMS-7: remove.** Portlets were unused, and `dynamic_attributes.rb` went with them |
+| ~~`respond_to?` disagrees with `method_missing`~~ **— removed by BCMS-7** | A correct `respond_to_missing?` would have to return true for every name. ✅ **Moot: the `method_missing` was in `dynamic_attributes.rb`, deleted by BCMS-7** |
+| ~~`nonversioned_class` raises `FrozenError`~~ **— removed by BCMS-7** | Unreachable in this engine; the repair enables a path that has never run anywhere. ✅ **Moot: it was `dynamic_attributes.rb:376`, deleted by BCMS-7** |
 | ~~Public form submission and the Forms admin UI 500~~ **— removed by CMS-434** | Both need a product decision about the Forms subsystem's abandoned addressable migration. ✅ **Answered in CMS-434: remove.** Production held zero forms, zero entries and zero connectors, and the subsystem was unreachable from the admin UI |
 | `Cms::ToolbarController` is vestigial | Deleting a routed controller is the admin UI owner's call |
 | `move_to_position`'s rescue raises on lookup failure | The repair means deciding what the error says without the objects that failed to load |
@@ -153,10 +153,11 @@ Hence the rule adopted mid-phase and applied for the rest of it: **verify that a
 
 - [ ] **B4 — the three untested Paperclip validation macros.** Deliberately out of scope: the phase document scopes it to validation tests with no replacement. ⚠️ It needs a destination in the Phase 5 or Phase 6 document rather than lapsing here. `validates_attachment_presence` is also **defined twice** (`attaching.rb:89` and `:98`), the first silently overwritten.
 - [ ] **The `or` half of B8.** `ActiveRecord::Relation#or` arrives in Rails 5.0, so a test using it cannot pass on the `Gemfile` bundle and criterion 11 forbids version branching. Measured on 5.0 — the default scope distributes correctly across both sides — and handed to Phase 5 with the answer attached.
-- [ ] **The ten characterized defects in [§3](#3-what-was-fixed-and-what-was-deliberately-left).** Each needs a ticket and a product decision. The two worst are public form submission 500ing for unauthenticated visitors, and optimistic locking being silently defeated. **Five are now closed, leaving five — and neither of the two named worst is among them.**
-  - ✅ **The Forms 500s — closed by CMS-434.** Three of the ten: both Forms 500s and `form_fields_controller#update`. Their pinning tests went with the code.
+- [ ] **The ten characterized defects in [§3](#3-what-was-fixed-and-what-was-deliberately-left).** Each needs a ticket and a product decision. The two worst are public form submission 500ing for unauthenticated visitors, and optimistic locking being silently defeated. **Six of the ten rows are now closed, leaving four — and neither of the two named worst is among them.** (Counted by row of the §3 table. An earlier tally here counted CMS-434 as three, but the Forms 500s are one row and `form_fields_controller#update` is not in the table.)
+  - ✅ **The Forms 500s — closed by CMS-434.** One row of the ten, covering both Forms 500s; `form_fields_controller#update`, which is not in the table, went too. Their pinning tests went with the code.
   - ✅ **Optimistic locking — closed by CMS-435 (2026-09-24).** A stale versioned save now raises, gated on the caller having supplied `lock_version`. The characterization test was deleted as designed. This phase saw one defect where there were three; the write-up is [cms-435-optimistic-locking.md](cms-435-optimistic-locking.md).
   - ✅ **`publish` swallowing `Exception` — closed by BCMS-3.** The rescue is gone; `publish` is now `publish!`. The characterization test was replaced by tests that the error reaches the caller of `publish`, `save` and a page publish.
+  - ✅ **`read_attribute`, `respond_to?` and `nonversioned_class` — closed by BCMS-7.** All three lived in `lib/cms/behaviors/dynamic_attributes.rb`, whose only consumer was portlets. BCMS-7 removed portlets, that file and `dynamic_attributes_chain_test.rb`, whose characterization tests pinned all three.
 
 ## 9. For Phase 5
 
