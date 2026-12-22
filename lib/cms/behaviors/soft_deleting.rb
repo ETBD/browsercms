@@ -52,15 +52,6 @@ module Cms
         def delete_all(conditions=nil)
           where(conditions).update_all(["deleted = ?", true])
         end
-
-        def exists?(id_or_conditions)
-          query = if id_or_conditions.is_a?(Hash) || id_or_conditions.is_a?(Array)
-            where id_or_conditions
-          else
-            where(:id => id_or_conditions)
-          end
-          query.count > 0
-        end
       end
       module InstanceMethods
 

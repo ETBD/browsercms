@@ -163,7 +163,8 @@ module Cms
       section = create(:public_section, :parent => root)
       page = create(:page, :section => root)
 
-      assert_equal [section.node, page.section_node], [root.child_nodes[0], root.child_nodes[1]]
+      nodes = root.child_nodes.in_order
+      assert_equal [section.node, page.section_node], [nodes[0], nodes[1]]
     end
 
     # ORDER IS THE ASSERTION HERE. Cms::Section#pages was the only sitemap reader that

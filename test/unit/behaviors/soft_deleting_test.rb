@@ -20,15 +20,13 @@ require 'test_helper'
 #   2. `delete_all` is **overridden to not delete** (soft_deleting.rb:52), and the real
 #      one is preserved as `delete_all!` by an alias taken three lines earlier. The
 #      alias and the `extend ClassMethods` that shadows it are order-dependent.
-#   3. `exists?` is overridden (soft_deleting.rb:56) with a **required** argument,
-#      narrowing a Rails method whose argument is optional.
-#   4. Scope composition. Every existing assertion is against a bare `Model.count` or
+#   3. Scope composition. Every existing assertion is against a bare `Model.count` or
 #      `Model.find`. A default scope that survives `.count` but is dropped by a
 #      `where` chain would pass all of them.
 #
 # THE FAILURE MODE
 #
-# All four fail **open**: deleted content becomes visible, or a hard delete silently
+# All three fail **open**: deleted content becomes visible, or a hard delete silently
 # does not happen. Neither raises. Both are the kind of thing found by a customer.
 #
 # These pin 4.2 and pass on the Gemfile bundle unchanged.
@@ -167,39 +165,9 @@ module Cms
       assert_equal false, Cms::HtmlBlock.exists?(name: "Dropped")
     end
 
-    # -------------------------------------------------------------------------
-    # CHARACTERIZATION: the exists? override narrows a Rails signature.
-    #
-    # ActiveRecord declares `exists?(conditions = :none)` -- the argument is optional,
-    # and `Model.exists?` meaning "are there any rows at all" is ordinary usage.
-    # soft_deleting.rb:56 redefines it as `exists?(id_or_conditions)` with the argument
-    # **required**, so on every soft-deleting model in the engine -- Cms::Page,
-    # Cms::Attachment, Cms::DynamicView and every content block --
-    # `Model.exists?` raises ArgumentError.
-    #
-    # Identical on 4.2 and 5.0. NOT caused by the upgrade.
-    #
-    # Not currently reachable from engine code: `grep -rn "exists?" app/ lib/` finds no
-    # no-argument call. The relation form (`Model.where(...).exists?`) is unaffected --
-    # it reaches ActiveRecord's own method, not this one -- which is why `.any?` and
-    # `.present?` still work and why nothing has tripped over it.
-    #
-    # NOT FIXED. Giving the parameter a default is a one-word change, but the override
-    # also returns `query.count > 0` rather than ActiveRecord's LIMIT 1 EXISTS query,
-    # so "fixing" the signature quietly commits the engine to a full count on a call
-    # that Rails callers expect to be cheap. Deciding what `exists?` should do here is
-    # a design question, not an upgrade one.
-    #
-    # This pins the current behaviour. When it is fixed this test fails -- rewrite it
-    # against the repaired signature rather than restoring the required argument.
-    # -------------------------------------------------------------------------
-    test "CHARACTERIZATION: exists? with no arguments raises instead of answering" do
-      assert_raises(ArgumentError) { Cms::HtmlBlock.exists? }
-
-      assert_equal true, Cms::HtmlBlock.where(id: @kept.id).exists?,
-                   "the relation form is untouched by the override, which is why this " +
-                   "has never been noticed"
-      assert_equal true, Cms::HtmlBlock.where(id: @kept.id).any?
+    test "exists? with no arguments answers instead of raising" do
+      assert_equal true, Cms::HtmlBlock.exists?
+      assert_equal false, Cms::HtmlBlock.where(id: @dropped.id).exists?
     end
   end
 end
